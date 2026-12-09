@@ -1,0 +1,63 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+/** Calls the backend through this app's /backend proxy. */
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isForm = init.body instanceof FormData;
+  const res = await fetch(`/backend/${path}`, {
+    ...init,
+    headers: isForm ? init.headers : { "content-type": "application/json", ...init.headers },
+  });
+  if (res.status === 401) {
+    window.location.href = "/login";
+    throw new Error("Please log in again");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+  return data as T;
+}
+
+/** Builds a query string from params, skipping null/undefined/empty values. */
+function toQuery(params?: Record<string, unknown>): string {
+  if (!params) return "";
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === "") continue;
+    qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+/** Loads a GET endpoint on mount, when `params` change, on reload(), and every `pollMs` if given. */
+export function useApi<T>(path: string, params?: Record<string, unknown>, pollMs?: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const key = JSON.stringify(params ?? {});
+
+  const load = useCallback(
+    (showLoading: boolean) => {
+      if (showLoading) setLoading(true);
+      api<T>(`${path}${toQuery(JSON.parse(key))}`)
+        .then((d) => {
+          setData(d);
+          setError(null);
+        })
+        .catch((e: Error) => setError(e.message))
+        .finally(() => setLoading(false));
+    },
+    [path, key],
+  );
+
+  useEffect(() => load(true), [load]);
+  useEffect(() => {
+    if (!pollMs) return;
+    const timer = setInterval(() => load(false), pollMs);
+    return () => clearInterval(timer);
+  }, [load, pollMs]);
+
+  return { data, error, loading, reload: () => load(false) };
+}
+
