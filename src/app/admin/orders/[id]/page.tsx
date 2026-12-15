@@ -72,7 +72,7 @@ export default function OrderDetailPage() {
   return (
     <>
       <p><Link href="/admin/orders">&larr; Orders</Link></p>
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading order" />
       {data && !o && <div className="error">Order not found</div>}
       {o && (
         <>

@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { useApi } from "@/lib/api";
 import { addDays, istDay, istToday } from "@/lib/dates";
 import { dateTime, money } from "@/lib/format";
+import { Loader } from "@/components/ui";
 
 interface Row {
   id: number; order_number: string; order_date: string; approval_status: string; grand_total: number;
@@ -75,7 +76,7 @@ function Orders() {
         );
       })}
       {data && rows.length === 0 && <div className="sa-empty">No orders match.</div>}
-      {loading && !data && <div className="sa-empty">Loading...</div>}
+      {loading && !data && <Loader label="Loading your orders" />}
 
       <Link href="/sales/orders/new" className="sa-fab" aria-label="New order"><Icon name="plus" /></Link>
     </>

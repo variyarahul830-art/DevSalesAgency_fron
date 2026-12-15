@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Badge, Pagination, State } from "@/components/ui";
+import { Badge, Pagination, SkeletonRows, State } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 
@@ -126,7 +126,7 @@ export default function PurchasesPage() {
         </div>
       )}
 
-      <State loading={loading} error={error} />
+      <State loading={loading} error={error} label="Loading purchase bills" compact />
       <div className="card table-wrap">
         <table>
           <thead><tr><th>Uploaded</th><th>Supplier</th><th>Bill no.</th><th>Bill date</th><th className="num">Items</th><th>Status</th><th></th></tr></thead>
@@ -146,6 +146,7 @@ export default function PurchasesPage() {
                 </td>
               </tr>
             ))}
+            {!data && !error && <SkeletonRows cols={7} />}
             {data?.purchase_bills.length === 0 && <tr><td colSpan={7} className="muted">No bills yet</td></tr>}
           </tbody>
         </table>

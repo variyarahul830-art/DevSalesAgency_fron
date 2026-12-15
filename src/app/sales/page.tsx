@@ -10,6 +10,7 @@ import { useVisitActions } from "@/components/useVisitActions";
 import { useApi } from "@/lib/api";
 import { money } from "@/lib/format";
 import { distanceMeters } from "@/lib/geo";
+import { Loader } from "@/components/ui";
 
 interface Data {
   today: { aggregate: { count: number; sum: { grand_total: number | null } } };
@@ -67,6 +68,8 @@ export default function SalesHome() {
         </button>
         {online && <div className="sa-presence-note">Keep this app open and the screen on. A locked phone pauses tracking.</div>}
       </section>
+
+      {!data && <Loader label="Loading your day" lines={2} />}
 
       <section className="sa-kpis">
         <div className="sa-kpi"><span>Orders today</span><strong>{data?.today.aggregate.count ?? "-"}</strong></div>

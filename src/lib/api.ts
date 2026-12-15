@@ -2,20 +2,48 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-/** Calls the backend through this app's /backend proxy. */
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const isForm = init.body instanceof FormData;
-  const res = await fetch(`/backend/${path}`, {
-    ...init,
-    headers: isForm ? init.headers : { "content-type": "application/json", ...init.headers },
-  });
-  if (res.status === 401) {
-    window.location.href = "/login";
-    throw new Error("Please log in again");
+// ---- Global "requests in flight" counter, drives the top progress bar (components/TopLoader). ----
+let inFlight = 0;
+const loadingListeners = new Set<() => void>();
+
+function changeInFlight(delta: number) {
+  inFlight = Math.max(0, inFlight + delta);
+  loadingListeners.forEach((notify) => notify());
+}
+
+/** For useSyncExternalStore: subscribe to changes of the in-flight request count. */
+export function subscribeToLoading(notify: () => void): () => void {
+  loadingListeners.add(notify);
+  return () => loadingListeners.delete(notify);
+}
+
+/** Number of non-silent backend requests currently running. */
+export function getLoadingCount(): number {
+  return inFlight;
+}
+
+/**
+ * Calls the backend through this app's /backend proxy.
+ * `silent` requests (background polling) don't show the top progress bar.
+ */
+export async function api<T>(path: string, init: RequestInit = {}, { silent = false }: { silent?: boolean } = {}): Promise<T> {
+  if (!silent) changeInFlight(1);
+  try {
+    const isForm = init.body instanceof FormData;
+    const res = await fetch(`/backend/${path}`, {
+      ...init,
+      headers: isForm ? init.headers : { "content-type": "application/json", ...init.headers },
+    });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      throw new Error("Please log in again");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
+    return data as T;
+  } finally {
+    if (!silent) changeInFlight(-1);
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
-  return data as T;
 }
 
 /** Builds a query string from params, skipping null/undefined/empty values. */
@@ -40,7 +68,8 @@ export function useApi<T>(path: string, params?: Record<string, unknown>, pollMs
   const load = useCallback(
     (showLoading: boolean) => {
       if (showLoading) setLoading(true);
-      api<T>(`${path}${toQuery(JSON.parse(key))}`)
+      // Background refreshes (polling, reload after a save) stay silent: no top progress bar.
+      api<T>(`${path}${toQuery(JSON.parse(key))}`, {}, { silent: !showLoading })
         .then((d) => {
           setData(d);
           setError(null);

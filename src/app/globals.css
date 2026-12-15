@@ -645,3 +645,79 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .sa-power.stop { background: #dc2626; box-shadow: 0 8px 20px rgba(220,38,38,0.35); }
 .sa-power svg { width: 20px; height: 20px; }
 @media (prefers-reduced-motion: reduce) { .sa-presence.online .sa-presence-dot { animation: none; } }
+
+/* ======================= Loading states ======================= */
+
+/* Global top progress bar (components/TopLoader.tsx) */
+.top-loader { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9999; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; }
+.top-loader.on { opacity: 1; }
+.top-loader.done { opacity: 0; transition-delay: 0.15s; }
+.top-loader-bar { position: relative; height: 100%; transform-origin: left center; transition: transform 0.25s ease-out;
+  background: linear-gradient(90deg, #2563eb, #7c3aed, #ec4899, #2563eb); background-size: 300% 100%;
+  animation: loaderGradient 2.2s linear infinite; border-radius: 0 3px 3px 0; box-shadow: 0 0 10px rgba(124, 58, 237, 0.55); }
+.top-loader-glow { position: absolute; right: 0; top: -3px; width: 90px; height: 9px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95), rgba(124, 58, 237, 0)); }
+@keyframes loaderGradient { from { background-position: 0% 50%; } to { background-position: 300% 50%; } }
+
+/* Gradient spinning ring */
+.spinner-ring { display: inline-block; flex: none; border-radius: 50%;
+  background: conic-gradient(from 90deg, rgba(37, 99, 235, 0) 0deg, #2563eb 160deg, #7c3aed 280deg, #ec4899 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  animation: spin 0.85s linear infinite; }
+
+/* Full loader card */
+.loader-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px 22px 20px; margin: 4px 0 16px;
+  box-shadow: 0 10px 30px rgba(37, 99, 235, 0.08), var(--shadow); animation: loaderIn 0.35s ease both; overflow: hidden; position: relative; }
+.loader-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, #2563eb, #7c3aed, #ec4899); opacity: 0.85; }
+.loader-head { display: flex; align-items: center; gap: 14px; }
+.loader-orb { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, #eef4ff, #f4efff); box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.12); animation: orbPulse 1.8s ease-in-out infinite; }
+.loader-title { font-weight: 700; font-size: 16px; color: var(--text); }
+.loader-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.loader-dots::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: ellipsis 1.2s steps(1) infinite; }
+.loader-track { position: relative; height: 6px; border-radius: 999px; background: #eef1f6; overflow: hidden; margin: 18px 0 16px; }
+.loader-track span { position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #7c3aed, #ec4899); animation: loaderSlide 1.25s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.loader-lines { display: flex; flex-direction: column; gap: 10px; }
+.loader-lines .skeleton { display: block; height: 12px; border-radius: 6px; }
+@keyframes loaderSlide { 0% { left: -40%; } 100% { left: 100%; } }
+@keyframes loaderIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes orbPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+/* Compact pill, shown while a page refreshes data it already shows */
+.loading-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 6px 14px 6px 10px; border-radius: 999px;
+  background: linear-gradient(135deg, #eef4ff, #f6f0ff); color: #3b4a7a; font-size: 13px; font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.15); animation: loaderIn 0.25s ease both; }
+
+/* Skeleton table rows and stat values */
+.skeleton-row td { padding-top: 13px; padding-bottom: 13px; }
+.skeleton-row .skeleton { display: block; height: 12px; border-radius: 6px; max-width: 220px; }
+.skeleton-row td.num .skeleton, .skeleton-row td:last-child .skeleton { margin-left: auto; }
+.skeleton-value { display: inline-block; width: 70%; max-width: 140px; height: 22px; border-radius: 6px; vertical-align: middle; }
+.skeleton { background: linear-gradient(90deg, #eceff4 25%, #f8f9fc 37%, #eceff4 63%); background-size: 400% 100%; }
+
+/* Sales app variant (mobile) */
+.sa-main .loader-card { margin: 10px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .top-loader-bar, .spinner-ring, .loader-track span, .loader-orb, .skeleton, .loader-dots::after { animation: none; }
+  .loader-track span { left: 30%; }
+}
+
+/* ---------- Customer form layout (components/CustomerForm.tsx) ---------- */
+.row > .field-full { flex: 1 1 100%; }
+.row > .field-wide { flex: 1 1 220px; }
+.input-pincode { width: 100px; }
+
+/* Forms stacked in one column (phone bottom sheet, small modal): fields keep their natural
+   height. Without this, the phone rule `.row > label.field { flex: 1 1 140px }` turns the
+   140px into a minimum HEIGHT in a column, leaving big gaps between fields. */
+.sa-sheet-body .row { gap: 12px; }
+.sa-sheet-body .row > * { flex: 0 0 auto; min-width: 0; }
+.sa-sheet-body .field input, .sa-sheet-body .field select { width: 100%; min-height: 44px; font-size: 16px; }
+.sa-sheet-body .row > button { min-height: 46px; }
+@media (max-width: 640px) {
+  .sa-sheet-body .input-pincode, .modal .input-pincode { width: 100%; }
+  .modal .row > * { flex: 0 0 auto; }
+}

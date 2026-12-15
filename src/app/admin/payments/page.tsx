@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { dateTime, money } from "@/lib/format";
 import { useApi } from "@/lib/api";
-import { PageHead, Pagination, Stat, State } from "@/components/ui";
+import { PageHead, Pagination, SkeletonRows, Stat, State } from "@/components/ui";
 import AddPaymentForm from "@/components/AddPaymentForm";
 
 interface Row {
@@ -63,13 +63,13 @@ export default function PaymentsPage() {
         <button className="secondary" onClick={() => { setMethod(""); setSearch(""); setFrom(""); setTo(""); setPage(1); }}>Clear</button>
       </div>
       <div className="grid">
-        <Stat icon="wallet" tone="ok" label="Total collected" value={money(total)} hint={`${data?.total ?? 0} payments`} />
-        <Stat icon="cart" label="Average payment" value={money(data?.total ? total / data.total : 0)} />
+        <Stat loading={!data} icon="wallet" tone="ok" label="Total collected" value={money(total)} hint={`${data?.total ?? 0} payments`} />
+        <Stat loading={!data} icon="cart" label="Average payment" value={money(data?.total ? total / data.total : 0)} />
         {["cash", "upi", "bank_transfer", "cheque"].map((m) => (
-          <Stat key={m} icon="payments" label={m.replace("_", " ")} value={money(data?.totalsByMethod[m] ?? 0)} />
+          <Stat loading={!data} key={m} icon="payments" label={m.replace("_", " ")} value={money(data?.totalsByMethod[m] ?? 0)} />
         ))}
       </div>
-      <State loading={loading} error={error} />
+      <State loading={loading} error={error} label="Loading payments" compact />
       <div className="card table-wrap">
         <table>
           <thead><tr><th>Date</th><th>Order</th><th>Customer</th><th>Method</th><th>Reference</th><th>Received by</th><th className="num">Amount</th></tr></thead>
@@ -85,6 +85,7 @@ export default function PaymentsPage() {
                 <td className="num">{money(p.amount)}</td>
               </tr>
             ))}
+            {!data && !error && <SkeletonRows cols={7} />}
             {rows.length === 0 && !loading && <tr><td colSpan={7} className="muted">No payments found</td></tr>}
           </tbody>
           {rows.length > 0 && <tfoot><tr><th colSpan={6}>Total collected ({data?.total ?? 0} payments)</th><th className="num">{money(total)}</th></tr></tfoot>}

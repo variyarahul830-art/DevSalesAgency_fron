@@ -146,9 +146,9 @@ export default function ProductsPage() {
         <button onClick={() => { setAddError(null); setAddOpen(true); }}>+ Add product</button>
       </PageHead>
       <div className="grid">
-        <Stat bubble icon="box" label="Active products" value={data?.stats.activeCount ?? 0} />
-        <Stat bubble icon="alert" tone={(data?.stats.lowCount ?? 0) > 0 ? "warn" : "ok"} label="Low stock" value={data?.stats.lowCount ?? 0} hint={(data?.stats.lowCount ?? 0) > 0 ? "Needs restocking" : "All products well stocked"} />
-        <Stat bubble icon="wallet" tone="ok" label="Stock value (at selling price)" value={money(data?.stats.stockValue ?? 0)} />
+        <Stat loading={!data} bubble icon="box" label="Active products" value={data?.stats.activeCount ?? 0} />
+        <Stat loading={!data} bubble icon="alert" tone={(data?.stats.lowCount ?? 0) > 0 ? "warn" : "ok"} label="Low stock" value={data?.stats.lowCount ?? 0} hint={(data?.stats.lowCount ?? 0) > 0 ? "Needs restocking" : "All products well stocked"} />
+        <Stat loading={!data} bubble icon="wallet" tone="ok" label="Stock value (at selling price)" value={money(data?.stats.stockValue ?? 0)} />
       </div>
 
       <Modal open={addOpen} title="Add product" onClose={() => setAddOpen(false)}>
@@ -225,7 +225,7 @@ export default function ProductsPage() {
         )}
       </Modal>
 
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading products" />
       {pageError && <div className="error">{pageError}</div>}
       {notice && <div className="success">{notice}</div>}
       <div className="filters">

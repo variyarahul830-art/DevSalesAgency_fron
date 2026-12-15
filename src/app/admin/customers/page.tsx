@@ -81,9 +81,9 @@ function Customers() {
       </PageHead>
       {data && (
         <div className="grid">
-          <Stat bubble icon="customers" label="Customers" value={s?.activeCount ?? 0} hint={(s?.totalCount ?? 0) > (s?.activeCount ?? 0) ? `${(s?.totalCount ?? 0) - (s?.activeCount ?? 0)} hidden` : "all active"} />
-          <Stat bubble icon="alert" tone={(s?.totalDue ?? 0) > 0 ? "danger" : "ok"} label="Total outstanding" value={money(s?.totalDue ?? 0)} hint={`${s?.owingCount ?? 0} customers owe money`} />
-          <Stat bubble icon="people" tone={s?.unassignedCount ? "warn" : "ok"} label="Not assigned" value={s?.unassignedCount ?? 0} hint="customers without a salesperson" />
+          <Stat loading={!data} bubble icon="customers" label="Customers" value={s?.activeCount ?? 0} hint={(s?.totalCount ?? 0) > (s?.activeCount ?? 0) ? `${(s?.totalCount ?? 0) - (s?.activeCount ?? 0)} hidden` : "all active"} />
+          <Stat loading={!data} bubble icon="alert" tone={(s?.totalDue ?? 0) > 0 ? "danger" : "ok"} label="Total outstanding" value={money(s?.totalDue ?? 0)} hint={`${s?.owingCount ?? 0} customers owe money`} />
+          <Stat loading={!data} bubble icon="people" tone={s?.unassignedCount ? "warn" : "ok"} label="Not assigned" value={s?.unassignedCount ?? 0} hint="customers without a salesperson" />
         </div>
       )}
       <div className="filters">
@@ -107,7 +107,7 @@ function Customers() {
         {editing && <CustomerForm key={editing.id} customer={editing} salespeople={data?.users} onDone={() => { setEditing(null); setNotice("Customer saved"); reload(); }} />}
       </Modal>
 
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading customers" />
       {actionError && <div className="error">{actionError}</div>}
       {notice && <div className="success">{notice}</div>}
       <Modal open={payFor !== null} wide title={payFor ? `Add payment: ${payFor.business_name}` : "Add payment"} onClose={() => setPayFor(null)}>

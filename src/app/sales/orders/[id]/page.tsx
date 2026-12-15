@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Icon } from "@/components/icons";
 import { useApi } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
+import { Loader } from "@/components/ui";
 
 interface Data {
   orders_by_pk: {
@@ -22,7 +23,7 @@ function Detail() {
   const { data, loading } = useApi<Data>(`orders/${id}`, undefined, 30000);
   const o = data?.orders_by_pk;
 
-  if (loading && !data) return <div className="sa-empty">Loading...</div>;
+  if (loading && !data) return <Loader label="Loading order" />;
   if (!o) return <div className="sa-empty">Order not found.</div>;
 
   const approved = o.approval_status === "approved";

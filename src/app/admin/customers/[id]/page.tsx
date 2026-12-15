@@ -108,7 +108,7 @@ export default function CustomerDetailPage() {
   return (
     <>
       <p><Link href="/admin/customers">&larr; Customers</Link></p>
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading customer" />
       {c && (
         <>
           <div className="card sp-detail-head">

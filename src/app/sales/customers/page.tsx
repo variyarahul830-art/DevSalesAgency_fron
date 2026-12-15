@@ -9,6 +9,7 @@ import { useTracker } from "@/components/TrackerProvider";
 import { useVisitActions } from "@/components/useVisitActions";
 import { useApi } from "@/lib/api";
 import { distanceMeters } from "@/lib/geo";
+import { Loader } from "@/components/ui";
 
 interface Customer extends CustomerRow {
   id: number;
@@ -63,7 +64,7 @@ export default function SalesCustomers() {
       {data && rows.length === 0 && (
         <div className="sa-empty">{data.customers.length === 0 ? "No customers yet. Tap + to add your first customer." : "No customers match."}</div>
       )}
-      {loading && !data && <div className="sa-empty">Loading...</div>}
+      {loading && !data && <Loader label="Loading your customers" />}
 
       <button className="sa-fab" onClick={() => setSheet("add")} aria-label="Add customer"><Icon name="plus" /></button>
 

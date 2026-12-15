@@ -202,7 +202,7 @@ export default function SalespersonDetailPage() {
         {from === ALL_TIME_FROM ? "All time" : `${shortDate(from)} to ${shortDate(to)} (${daysBetween(from, to) + 1} days)`}
         {customer && <> &middot; only {assigned.find((c) => String(c.id) === customer)?.business_name}</>}
       </p>
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading salesperson" />
 
       {data && (
         <>

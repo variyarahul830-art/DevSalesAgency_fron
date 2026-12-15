@@ -112,11 +112,11 @@ export default function SalespeoplePage() {
       </PageHead>
 
       <div className="grid">
-        <Stat bubble icon="people" label="Salespeople" value={active.length} hint={people.length > active.length ? `${people.length - active.length} disabled` : "all active"} />
-        <Stat bubble icon="map" tone={onlineCount > 0 ? "ok" : undefined} label="Online now" value={`${onlineCount} / ${active.length}`} hint="sharing their location" />
-        <Stat bubble icon="orders" label="Orders today" value={totals.orders} />
-        <Stat bubble icon="wallet" tone="ok" label="Approved sales today" value={money(totals.value)} />
-        <Stat bubble icon="customers" label="Customer visits today" value={totals.visits} />
+        <Stat loading={!data} bubble icon="people" label="Salespeople" value={active.length} hint={people.length > active.length ? `${people.length - active.length} disabled` : "all active"} />
+        <Stat loading={!data} bubble icon="map" tone={onlineCount > 0 ? "ok" : undefined} label="Online now" value={`${onlineCount} / ${active.length}`} hint="sharing their location" />
+        <Stat loading={!data} bubble icon="orders" label="Orders today" value={totals.orders} />
+        <Stat loading={!data} bubble icon="wallet" tone="ok" label="Approved sales today" value={money(totals.value)} />
+        <Stat loading={!data} bubble icon="customers" label="Customer visits today" value={totals.visits} />
       </div>
 
       <div className="filters">
@@ -127,7 +127,7 @@ export default function SalespeoplePage() {
       </div>
 
       {pageError && <div className="error">{pageError}</div>}
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading salespeople" />
 
       <div className="sp-grid">
         {shown.map((p) => {

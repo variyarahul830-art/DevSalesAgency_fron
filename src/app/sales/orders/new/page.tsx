@@ -9,6 +9,7 @@ import { api, useApi } from "@/lib/api";
 import { money } from "@/lib/format";
 import { orderTotals } from "@/lib/pricing";
 import { isInterState } from "@/lib/gst";
+import { Loader } from "@/components/ui";
 
 interface Data {
   customers: { id: number; business_name: string; city: string | null; phone: string; state: string | null; gst_number: string | null }[];
@@ -72,7 +73,7 @@ function NewOrder() {
           </button>
         ))}
         {data && customers.length === 0 && <div className="sa-empty">{data.customers.length === 0 ? "You have no customers yet. Add one from the Customers screen." : "No customer found."}</div>}
-        {loading && !data && <div className="sa-empty">Loading...</div>}
+        {loading && !data && <Loader label="Loading products and customers" />}
       </>
     );
   }

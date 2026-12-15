@@ -110,7 +110,7 @@ export default function PurchaseReviewPage() {
   return (
     <>
       <p><Link href="/admin/purchases">&larr; Purchase Order</Link></p>
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading purchase bill" />
       {bill && (
         <>
           <h1>Bill review {draft ? "" : "(confirmed)"}</h1>

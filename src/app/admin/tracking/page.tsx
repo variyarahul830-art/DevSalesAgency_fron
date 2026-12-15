@@ -28,7 +28,7 @@ export default function TrackingPage() {
     <>
       <h1>Live tracking</h1>
       <p className="muted">Updates every 1 minute. A salesperson counts as online if they tapped Go online and their phone reported a location in the last 3 minutes.</p>
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading live locations" />
       <div className="two tracking-layout">
         <div className="card table-wrap">
           <table>

@@ -107,7 +107,7 @@ export default function SalespersonHistoryPage() {
         <button className="secondary icon-btn" onClick={() => setDay(nextDay(day))} disabled={isToday} aria-label="Next day" title="Next day"><Icon name="chevron" /></button>
       </div>
       <p className="muted" style={{ margin: "-4px 0 8px" }}>History is kept for the last {HISTORY_DAYS} days.</p>
-      <State loading={loading && !data} error={error} />
+      <State loading={loading && !data} error={error} label="Loading route" />
 
       {data && (
         <>

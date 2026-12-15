@@ -95,7 +95,7 @@ function Expenses({ initialFrom, initialTo }: { initialFrom: string; initialTo: 
         {data?.expense_categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select></label>
     </div>
-    <State loading={loading} error={error} />
+    <State loading={loading} error={error} label="Loading expenses" />
     {data && !error && !loading && <div className="card">
       <div className="card-title"><h2>Total expenses</h2><strong>{money(data.amount)}</strong></div>
       {data.expenses.length ? <div className="table-wrap"><table>
@@ -123,5 +123,5 @@ function ExpensePeriod() {
 }
 
 export default function ExpensesPage() {
-  return <Suspense fallback={<State loading error={null} />}><ExpensePeriod /></Suspense>;
+  return <Suspense fallback={<State loading error={null} label="Loading expenses" />}><ExpensePeriod /></Suspense>;
 }

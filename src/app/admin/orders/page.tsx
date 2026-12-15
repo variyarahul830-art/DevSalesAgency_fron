@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { money, dateTime } from "@/lib/format";
 import { useApi } from "@/lib/api";
-import { Badge, PageHead, Pagination, Stat, State } from "@/components/ui";
+import { Badge, PageHead, Pagination, SkeletonRows, Stat, State } from "@/components/ui";
 
 interface Row {
   order_id: number; order_number: string; order_date: string; customer_name: string; salesperson_name: string;
@@ -80,13 +80,13 @@ function Orders() {
         ))}
       </div>
       <div className="grid">
-        <Stat icon="orders" label="Orders" value={data?.total ?? 0} />
-        <Stat icon="trend" label="Approved order value" value={money(approvedTotal)} />
-        <Stat icon="check" tone="warn" label="Waiting approval (not counted)" value={money(waitingTotal)} hint={rejectedTotal > 0 ? `Rejected ${money(rejectedTotal)} excluded` : undefined} />
-        <Stat icon="wallet" tone="ok" label="Paid (approved)" value={money(approvedPaid)} />
-        <Stat icon="alert" tone="danger" label="Remaining (approved)" value={money(approvedRemaining)} hint="Approved value - Paid" />
+        <Stat loading={!data} icon="orders" label="Orders" value={data?.total ?? 0} />
+        <Stat loading={!data} icon="trend" label="Approved order value" value={money(approvedTotal)} />
+        <Stat loading={!data} icon="check" tone="warn" label="Waiting approval (not counted)" value={money(waitingTotal)} hint={rejectedTotal > 0 ? `Rejected ${money(rejectedTotal)} excluded` : undefined} />
+        <Stat loading={!data} icon="wallet" tone="ok" label="Paid (approved)" value={money(approvedPaid)} />
+        <Stat loading={!data} icon="alert" tone="danger" label="Remaining (approved)" value={money(approvedRemaining)} hint="Approved value - Paid" />
       </div>
-      <State loading={loading} error={error} />
+      <State loading={loading} error={error} label="Loading orders" compact />
       <div className="card table-wrap">
         <table>
           <thead>
@@ -106,6 +106,7 @@ function Orders() {
                 <td className="num">{money(o.amount_remaining)}</td>
               </tr>
             ))}
+            {!data && !error && <SkeletonRows cols={9} />}
             {rows.length === 0 && !loading && <tr><td colSpan={9} className="muted">No orders found</td></tr>}
           </tbody>
           {rows.length > 0 && (

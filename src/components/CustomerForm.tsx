@@ -111,7 +111,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
         <label className="field">GST number<input name="gstNumber" defaultValue={customer?.gst_number ?? ""} /></label>
       </div>
       <div className="row">
-        <div className="field" style={{ flex: "1 1 100%" }}>
+        <div className="field field-full">
           <span>Location (tap the map or drag the pin — no coordinates to type)</span>
           <div style={{ height: 240, borderRadius: 8, overflow: "hidden", border: "1px solid var(--border)" }}>
             <LocationPicker lat={coords.lat} lng={coords.lng} onChange={(lat, lng) => setCoords({ lat, lng })} />
@@ -128,10 +128,10 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
         </div>
       </div>
       <div className="row">
-        <label className="field" style={{ flex: 1, minWidth: 220 }}>Address *<input name="addressLine1" required defaultValue={customer?.address_line1} ref={addressRef} /></label>
+        <label className="field field-wide">Address *<input name="addressLine1" required defaultValue={customer?.address_line1} ref={addressRef} /></label>
         <label className="field">City<input name="city" defaultValue={customer?.city ?? ""} ref={cityRef} /></label>
         <label className="field">State<input name="state" defaultValue={customer?.state ?? ""} ref={stateRef} /></label>
-        <label className="field">Pincode<input name="pincode" defaultValue={customer?.pincode ?? ""} style={{ width: 100 }} ref={pincodeRef} /></label>
+        <label className="field">Pincode<input name="pincode" defaultValue={customer?.pincode ?? ""} className="input-pincode" inputMode="numeric" ref={pincodeRef} /></label>
       </div>
       <div className="row">
         {salespeople && (
