@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 import { useApi } from "@/lib/api";
-import { addDays, istDay, istToday } from "@/lib/dates";
+import { addDays, istToday, startOfDay } from "@/lib/dates";
 import { dateTime, money } from "@/lib/format";
 import { Loader } from "@/components/ui";
 
+interface Data {
+  orders: Row[];
+  hasMore: boolean;
+  byStatus: Record<"all" | "pending" | "approved" | "rejected", { count: number; value: number }>;
+}
 interface Row {
   id: number; order_number: string; order_date: string; approval_status: string; grand_total: number;
   customer: { business_name: string };
@@ -29,18 +34,30 @@ function Orders() {
   const [status, setStatus] = useState<Status>(initial);
   const [period, setPeriod] = useState<Period>("all");
   const [search, setSearch] = useState("");
-  const { data, loading } = useApi<{ orders: Row[] }>("orders", undefined, 30000);
+  const [limit, setLimit] = useState(50);
+  // Wait until typing pauses before asking the server, instead of one request per key press.
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
   const today = istToday();
   const since = period === "today" ? today : period === "7d" ? addDays(today, -6) : period === "30d" ? addDays(today, -29) : null;
-  const text = search.trim().toLowerCase();
+  // Search, period and status are applied by the server; it returns one page of rows plus counts and totals.
+  const { data, loading } = useApi<Data>("orders", {
+    view: "list",
+    search: query || undefined,
+    from: since ? startOfDay(since) : undefined,
+    status: status === "all" ? undefined : status,
+    limit,
+  }, 30000);
 
-  const all = data?.orders ?? [];
+  const rows = data?.orders ?? [];
   // Counts on the status chips follow the period and search, so they match what you will see.
-  const inScope = all.filter((o) => (!since || istDay(o.order_date) >= since) && (!text || `${o.customer.business_name} ${o.order_number}`.toLowerCase().includes(text)));
-  const rows = inScope.filter((o) => status === "all" || o.approval_status === status);
-  const count = (s: Status) => inScope.filter((o) => s === "all" || o.approval_status === s).length;
-  const total = rows.reduce((t, o) => t + Number(o.grand_total), 0);
+  const count = (s: Status) => data?.byStatus[s].count ?? 0;
+  const total = data?.byStatus[status].value ?? 0;
+  const matching = data?.byStatus[status].count ?? 0;
 
   const statuses: [Status, string][] = [["all", "All"], ["pending", "Waiting"], ["approved", "Approved"], ["rejected", "Rejected"]];
   const periods: [Period, string][] = [["all", "Any time"], ["today", "Today"], ["7d", "7 days"], ["30d", "30 days"]];
@@ -49,15 +66,15 @@ function Orders() {
     <>
       <div className="sa-search">
         <Icon name="search" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer or order no." aria-label="Search orders" />
+        <input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(50); }} placeholder="Search customer or order no." aria-label="Search orders" />
       </div>
       <div className="sa-chips">
-        {statuses.map(([id, label]) => <button key={id} className={status === id ? "on" : ""} onClick={() => setStatus(id)}>{label} ({count(id)})</button>)}
+        {statuses.map(([id, label]) => <button key={id} className={status === id ? "on" : ""} onClick={() => { setStatus(id); setLimit(50); }}>{label} ({count(id)})</button>)}
       </div>
       <div className="sa-chips light">
-        {periods.map(([id, label]) => <button key={id} className={period === id ? "on" : ""} onClick={() => setPeriod(id)}>{label}</button>)}
+        {periods.map(([id, label]) => <button key={id} className={period === id ? "on" : ""} onClick={() => { setPeriod(id); setLimit(50); }}>{label}</button>)}
       </div>
-      {rows.length > 0 && <div className="sa-summary">{rows.length} order{rows.length > 1 ? "s" : ""} &middot; {money(total)}</div>}
+      {matching > 0 && <div className="sa-summary">{matching} order{matching > 1 ? "s" : ""} &middot; {money(total)}</div>}
 
       {rows.map((o) => {
         const s = STATUS[o.approval_status] ?? { label: o.approval_status, tone: "warn" as const };
@@ -75,6 +92,11 @@ function Orders() {
           </Link>
         );
       })}
+      {data?.hasMore && (
+        <button type="button" className="secondary" style={{ width: "100%", margin: "8px 0" }} onClick={() => setLimit(limit + 50)}>
+          Show more ({rows.length} of {matching})
+        </button>
+      )}
       {data && rows.length === 0 && <div className="sa-empty">No orders match.</div>}
       {loading && !data && <Loader label="Loading your orders" />}
 

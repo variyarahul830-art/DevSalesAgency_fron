@@ -7,7 +7,7 @@ import { ColumnChart, HBars, type Point } from "@/components/charts";
 import { Icon } from "@/components/icons";
 import { Badge, Stat, State } from "@/components/ui";
 import { useApi } from "@/lib/api";
-import { addDays, daysBetween, eachDay, endOfDay, istDay, istToday, shortDate, startOfDay } from "@/lib/dates";
+import { addDays, daysBetween, eachDay, endOfDay, istToday, shortDate, startOfDay } from "@/lib/dates";
 import { dateTime, money } from "@/lib/format";
 import { checkInVerdict, colorFor, formatDistance, timeAgo } from "@/lib/geo";
 
@@ -25,9 +25,22 @@ interface Data {
     last_location: { recorded_at: string; is_online: boolean; battery_percent: number | null } | null;
     assigned_customers: { id: number; business_name: string; city: string | null; phone: string; is_active: boolean }[];
   } | null;
-  order_balances: OrderRow[];
-  visits: VisitRow[];
-  order_items: { product_name: string; unit: string; quantity: number; line_total: number }[];
+  /** Totals, charts and top lists computed by the backend in SQL. */
+  summary: {
+    byStatus: Record<"approved" | "pending" | "rejected", { count: number; value: number }>;
+    visits: { count: number; customers: number };
+    sessions: { count: number; hours: number };
+    firstDay: string | null;
+    salesByDay: { day: string; value: number }[];
+    visitsByDay: { day: string; value: number }[];
+    topCustomers: { name: string; value: number; orders: number }[];
+    topProducts: { name: string; unit: string; value: number; qty: number }[];
+    perCustomer: Record<number, { orders: number; sales: number; visits: number; lastVisit: string | null }>;
+    listLimit: number;
+  };
+  /** Newest orders/visits only (up to listLimit); "Show more" raises the limit. */
+  orderPage: OrderRow[];
+  visitPage: VisitRow[];
   salesperson_tracking_sessions: { id: number; started_at: string; ended_at: string | null; status: string }[];
 }
 
@@ -66,7 +79,6 @@ function makeBuckets(from: string, to: string) {
   };
 }
 
-const sum = <T,>(rows: T[], pick: (r: T) => number) => rows.reduce((t, r) => t + Number(pick(r) ?? 0), 0);
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const count = (n: number) => String(n);
 
@@ -79,6 +91,7 @@ export default function SalespersonDetailPage() {
   const [customer, setCustomer] = useState("");
   const [tab, setTab] = useState<Tab>("orders");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [limit, setLimit] = useState(100);
 
   function choose(p: Preset) {
     setPreset(p);
@@ -92,64 +105,50 @@ export default function SalespersonDetailPage() {
     from: startOfDay(from),
     to: endOfDay(to),
     customer: customer || undefined,
+    status: status === "all" ? undefined : status,
+    limit,
   }, 30000);
 
   const person = data?.users_by_pk ?? null;
-  const orders = data?.order_balances ?? [];
-  const visits = data?.visits ?? [];
+  const sm = data?.summary;
+  const visits = data?.visitPage ?? [];
   const sessions = data?.salesperson_tracking_sessions ?? [];
   const assigned = person?.assigned_customers ?? [];
 
-  const approved = orders.filter((o) => o.approval_status === "approved");
-  const pending = orders.filter((o) => o.approval_status === "pending");
-  const rejected = orders.filter((o) => o.approval_status === "rejected");
-  const salesValue = sum(approved, (o) => o.grand_total);
-  const pendingValue = sum(pending, (o) => o.grand_total);
-  const visitedIds = new Set(visits.map((v) => v.customer_id));
-  const decided = approved.length + rejected.length;
-  const onlineHours = sum(sessions, (s) => ((s.ended_at ? new Date(s.ended_at).getTime() : Date.now()) - new Date(s.started_at).getTime()) / 3_600_000);
+  const zero = { count: 0, value: 0 };
+  const approved = sm?.byStatus.approved ?? zero;
+  const pending = sm?.byStatus.pending ?? zero;
+  const rejected = sm?.byStatus.rejected ?? zero;
+  const orderCount = approved.count + pending.count + rejected.count;
+  const salesValue = approved.value;
+  const pendingValue = pending.value;
+  const visitCount = sm?.visits.count ?? 0;
+  const visitedCount = sm?.visits.customers ?? 0;
+  const decided = approved.count + rejected.count;
+  const onlineHours = sm?.sessions.hours ?? 0;
 
   // For "All time" the charts start at the first record instead of the year 2000.
-  const firstDay = [...orders.map((o) => istDay(o.order_date)), ...visits.map((v) => istDay(v.checked_in_at))].sort()[0];
-  const chartFrom = from === ALL_TIME_FROM ? firstDay ?? to : from;
+  const chartFrom = from === ALL_TIME_FROM ? sm?.firstDay ?? to : from;
   const buckets = makeBuckets(chartFrom, to);
   const per = buckets.monthly ? "per month" : "per day";
-  const salesSeries = buckets.series(approved.map((o) => ({ day: istDay(o.order_date), value: Number(o.grand_total) })));
-  const visitSeries = buckets.series(visits.map((v) => ({ day: istDay(v.checked_in_at), value: 1 })));
-
-  const byCustomer = new Map<number, { name: string; value: number; orders: number }>();
-  for (const o of approved) {
-    const row = byCustomer.get(o.customer_id) ?? { name: o.customer_name, value: 0, orders: 0 };
-    row.value += Number(o.grand_total);
-    row.orders += 1;
-    byCustomer.set(o.customer_id, row);
-  }
-  const topCustomers = [...byCustomer.values()].sort((a, b) => b.value - a.value).slice(0, 6);
-
-  const byProduct = new Map<string, { value: number; qty: number; unit: string }>();
-  for (const i of data?.order_items ?? []) {
-    const row = byProduct.get(i.product_name) ?? { value: 0, qty: 0, unit: i.unit };
-    row.value += Number(i.line_total);
-    row.qty += Number(i.quantity);
-    byProduct.set(i.product_name, row);
-  }
-  const topProducts = [...byProduct.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 6);
+  const salesSeries = buckets.series(sm?.salesByDay ?? []);
+  const visitSeries = buckets.series(sm?.visitsByDay ?? []);
+  const topCustomers = sm?.topCustomers ?? [];
+  const topProducts = sm?.topProducts ?? [];
 
   const state = !person ? "offline" : !person.is_active ? "disabled" : person.last_location?.is_online ? "online" : "offline";
-  const shownOrders = orders.filter((o) => status === "all" || o.approval_status === status);
+  const shownOrders = data?.orderPage ?? [];
+  const shownTotals = status === "all" ? { count: orderCount, value: approved.value + pending.value + rejected.value } : sm?.byStatus[status] ?? zero;
+  const listLimit = sm?.listLimit ?? limit;
 
   // Per-customer summary for the Customers tab, using the same date range.
   const customerRows = assigned.filter((c) => !customer || String(c.id) === customer).map((c) => {
-    const co = approved.filter((o) => o.customer_id === c.id);
-    const cv = visits.filter((v) => v.customer_id === c.id);
-    return {
-      c, orders: co.length, sales: sum(co, (o) => o.grand_total),
-      visits: cv.length, lastVisit: cv[0]?.checked_in_at ?? null,
-    };
+    const pc = sm?.perCustomer[c.id];
+    return { c, orders: pc?.orders ?? 0, sales: pc?.sales ?? 0, visits: pc?.visits ?? 0, lastVisit: pc?.lastVisit ?? null };
   });
 
   const tabs: [Tab, string][] = [
-    ["orders", `Orders (${orders.length})`], ["visits", `Visits (${visits.length})`],
+    ["orders", `Orders (${orderCount})`], ["visits", `Visits (${visitCount})`],
     ["customers", `Customers (${customerRows.length})`], ["sessions", `Tracking sessions (${sessions.length})`],
   ];
 
@@ -207,14 +206,14 @@ export default function SalespersonDetailPage() {
       {data && (
         <>
           <div className="grid">
-            <Stat bubble icon="orders" label="Orders placed" value={orders.length} hint={`${approved.length} approved, ${pending.length} pending, ${rejected.length} rejected`} />
-            <Stat bubble icon="wallet" tone="ok" label="Approved sales" value={money(salesValue)} hint={`${approved.length} approved orders`} />
-            <Stat bubble icon="cart" label="Average order value" value={money(approved.length ? salesValue / approved.length : 0)} hint="approved orders" />
-            <Stat bubble icon="clock" tone={pending.length ? "warn" : undefined} label="Waiting for approval" value={money(pendingValue)} hint={`${pending.length} pending orders`} />
-            <Stat bubble icon="customers" label="Customer visits" value={visits.length} hint={`${visitedIds.size} different customers`} />
-            <Stat bubble icon="check" label="Customer coverage" value={assigned.length ? `${Math.round((visitedIds.size / assigned.length) * 100)}%` : "-"} hint={`${visitedIds.size} of ${assigned.length} assigned visited`} />
-            <Stat bubble icon="percent" label="Approval rate" value={decided ? `${Math.round((approved.length / decided) * 100)}%` : "-"} hint={decided ? `${approved.length} of ${decided} decided orders` : "no decided orders"} />
-            <Stat bubble icon="map" label="Online time" value={`${onlineHours.toFixed(1)} h`} hint={`${sessions.length} tracking sessions`} />
+            <Stat bubble icon="orders" label="Orders placed" value={orderCount} hint={`${approved.count} approved, ${pending.count} pending, ${rejected.count} rejected`} />
+            <Stat bubble icon="wallet" tone="ok" label="Approved sales" value={money(salesValue)} hint={`${approved.count} approved orders`} />
+            <Stat bubble icon="cart" label="Average order value" value={money(approved.count ? salesValue / approved.count : 0)} hint="approved orders" />
+            <Stat bubble icon="clock" tone={pending.count ? "warn" : undefined} label="Waiting for approval" value={money(pendingValue)} hint={`${pending.count} pending orders`} />
+            <Stat bubble icon="customers" label="Customer visits" value={visitCount} hint={`${visitedCount} different customers`} />
+            <Stat bubble icon="check" label="Customer coverage" value={assigned.length ? `${Math.round((visitedCount / assigned.length) * 100)}%` : "-"} hint={`${visitedCount} of ${assigned.length} assigned visited`} />
+            <Stat bubble icon="percent" label="Approval rate" value={decided ? `${Math.round((approved.count / decided) * 100)}%` : "-"} hint={decided ? `${approved.count} of ${decided} decided orders` : "no decided orders"} />
+            <Stat bubble icon="map" label="Online time" value={`${onlineHours.toFixed(1)} h`} hint={`${sm?.sessions.count ?? 0} tracking sessions`} />
           </div>
           <p className="muted" style={{ margin: "-4px 0 12px" }}>Payments are recorded against customers, not salespeople. See <Link href="/admin/payments">Payments</Link> or the customer&apos;s page.</p>
 
@@ -227,11 +226,11 @@ export default function SalespersonDetailPage() {
             </div>
             <div className="card">
               <h2>Top products sold</h2>
-              {topProducts.length ? <HBars rows={topProducts.map(([name, p]) => ({ label: name, value: p.value, sub: `${p.qty} ${p.unit}` }))} format={money} /> : <div className="empty">No products sold in this range</div>}
+              {topProducts.length ? <HBars rows={topProducts.map((p) => ({ label: p.name, value: p.value, sub: `${p.qty} ${p.unit}` }))} format={money} /> : <div className="empty">No products sold in this range</div>}
             </div>
             <div className="card">
               <h2>Orders by status</h2>
-              <HBars rows={[{ label: "Approved", value: approved.length, tone: "ok" }, { label: "Pending", value: pending.length, tone: "warn" }, { label: "Rejected", value: rejected.length, tone: "danger" }]} format={count} />
+              <HBars rows={[{ label: "Approved", value: approved.count, tone: "ok" }, { label: "Pending", value: pending.count, tone: "warn" }, { label: "Rejected", value: rejected.count, tone: "danger" }]} format={count} />
             </div>
           </div>
 
@@ -241,7 +240,7 @@ export default function SalespersonDetailPage() {
             </div>
             {tab === "orders" && (
               <div className="chips">
-                {(["all", "approved", "pending", "rejected"] as StatusFilter[]).map((s) => <button key={s} className={status === s ? "on" : ""} onClick={() => setStatus(s)}>{s === "all" ? "Any status" : s}</button>)}
+                {(["all", "approved", "pending", "rejected"] as StatusFilter[]).map((s) => <button key={s} className={status === s ? "on" : ""} onClick={() => { setStatus(s); setLimit(100); }}>{s === "all" ? "Any status" : s}</button>)}
               </div>
             )}
           </div>
@@ -261,9 +260,12 @@ export default function SalespersonDetailPage() {
                     </tr>
                   ))}
                   {shownOrders.length === 0 && <tr><td colSpan={5} className="muted">No orders</td></tr>}
+                  {shownOrders.length >= listLimit && shownTotals.count > shownOrders.length && (
+                    <tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setLimit(limit + 100)}>Show more ({shownOrders.length} of {shownTotals.count})</button></td></tr>
+                  )}
                 </tbody>
                 {shownOrders.length > 0 && (
-                  <tfoot><tr><th colSpan={4}>Total ({shownOrders.length} orders)</th><th className="num">{money(sum(shownOrders, (o) => o.grand_total))}</th></tr></tfoot>
+                  <tfoot><tr><th colSpan={4}>Total ({shownTotals.count} orders)</th><th className="num">{money(shownTotals.value)}</th></tr></tfoot>
                 )}
               </table>
             )}
@@ -285,6 +287,9 @@ export default function SalespersonDetailPage() {
                     );
                   })}
                   {visits.length === 0 && <tr><td colSpan={5} className="muted">No visits</td></tr>}
+                  {visits.length >= listLimit && visitCount > visits.length && (
+                    <tr><td colSpan={5}><button type="button" className="secondary" onClick={() => setLimit(limit + 100)}>Show more ({visits.length} of {visitCount})</button></td></tr>
+                  )}
                 </tbody>
               </table>
             )}

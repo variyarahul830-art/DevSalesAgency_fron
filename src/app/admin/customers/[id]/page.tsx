@@ -21,11 +21,23 @@ interface Data {
     is_active: boolean; created_at: string; assigned_salesperson: { id: number; name: string; phone: string } | null;
   } | null;
   customer_balances: { total_billed: number; total_paid: number; total_outstanding: number; open_orders: number }[];
+  /** Totals and top products computed by the backend in SQL. */
+  summary: {
+    orders: { count: number; approvedCount: number; approvedValue: number };
+    payments: { count: number; total: number; last: { amount: number; date: string } | null };
+    visits: { count: number; last: string | null };
+    topProducts: { name: string; unit: string; value: number; qty: number }[];
+    listLimit: number;
+  };
+  /** Newest rows only (up to listLimit); "Show more" raises the limit. The ledger page is shown oldest first. */
+  ledgerPage: Data["customer_ledger"];
+  orderPage: Data["order_balances"];
+  paymentPage: Data["payment_history"];
+  visitPage: Data["visits"];
   customer_ledger: { entry_date: string; entry_type: string; order_id: number; reference: string; debit: number; credit: number; running_balance: number }[];
   order_balances: { order_id: number; order_number: string; order_date: string; approval_status: string; computed_payment_status: string | null; grand_total: number; amount_paid: number; amount_remaining: number }[];
   payment_history: { payment_id: number; payment_date: string; amount: number; payment_method: string; transaction_reference: string | null; notes: string | null; order_id: number; order_number: string; invoice_number: string | null; received_by_name: string | null }[];
   visits: { id: number; checked_in_at: string; distance_from_customer_m: number | null; notes: string | null; salesperson_id: number; salesperson: { name: string } }[];
-  order_items: { product_name: string; unit: string; quantity: number; line_total: number }[];
   users: { id: number; name: string; is_active: boolean }[];
 }
 
@@ -51,6 +63,7 @@ export default function CustomerDetailPage() {
   const [to, setTo] = useState(today);
   const [orderStatus, setOrderStatus] = useState("");
   const [method, setMethod] = useState("");
+  const [limit, setLimit] = useState(100);
 
   function choose(p: Preset) {
     setPreset(p);
@@ -65,6 +78,7 @@ export default function CustomerDetailPage() {
     ...range(from, to),
     orderStatus: orderStatus || undefined,
     method: method || undefined,
+    limit,
   });
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -72,23 +86,24 @@ export default function CustomerDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const c = data?.customers_by_pk;
   const bal = data?.customer_balances[0];
-  const payments = data?.payment_history ?? [];
-  const visits = data?.visits ?? [];
-  const lastPayment = payments[0];
-  const orders = data?.order_balances ?? [];
-  const approvedOrders = orders.filter((o) => o.approval_status === "approved");
-  const billedInRange = approvedOrders.reduce((t, o) => t + Number(o.grand_total), 0);
-  const paidInRange = payments.reduce((t, p) => t + Number(p.amount), 0);
+  const sm = data?.summary;
+  const payments = data?.paymentPage ?? [];
+  const visits = data?.visitPage ?? [];
+  const orders = data?.orderPage ?? [];
+  const ledger = data?.ledgerPage ?? [];
+  const lastPayment = sm?.payments.last ?? null;
+  const billedInRange = sm?.orders.approvedValue ?? 0;
+  const paidInRange = sm?.payments.total ?? 0;
+  const paymentCount = sm?.payments.count ?? 0;
+  const visitCount = sm?.visits.count ?? 0;
+  const lastVisit = sm?.visits.last ?? null;
   const filtered = preset !== "all" || !!orderStatus || !!method;
-
-  const byProduct = new Map<string, { value: number; qty: number; unit: string }>();
-  for (const i of data?.order_items ?? []) {
-    const row = byProduct.get(i.product_name) ?? { value: 0, qty: 0, unit: i.unit };
-    row.value += Number(i.line_total);
-    row.qty += Number(i.quantity);
-    byProduct.set(i.product_name, row);
-  }
-  const topProducts = [...byProduct.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 6);
+  const topProducts = sm?.topProducts ?? [];
+  const listLimit = sm?.listLimit ?? limit;
+  const showMore = (shown: number, total: number, cols: number) =>
+    shown >= listLimit && total > shown ? (
+      <tr><td colSpan={cols}><button type="button" className="secondary" onClick={() => setLimit(limit + 100)}>Show more ({shown} of {total})</button></td></tr>
+    ) : null;
 
   async function toggleActive() {
     if (!c) return;
@@ -161,16 +176,16 @@ export default function CustomerDetailPage() {
 
           {bal && (
             <div className="grid">
-              <Stat bubble icon="bill" label={filtered ? "Billed in range" : "Total billed"} value={money(filtered ? billedInRange : bal.total_billed)} hint={`${approvedOrders.length} approved of ${orders.length} orders`} />
-              <Stat bubble icon="check" tone="ok" label={filtered ? "Paid in range" : "Total paid"} value={money(filtered ? paidInRange : bal.total_paid)} hint={`${payments.length} payments`} />
+              <Stat bubble icon="bill" label={filtered ? "Billed in range" : "Total billed"} value={money(filtered ? billedInRange : bal.total_billed)} hint={`${sm?.orders.approvedCount ?? 0} approved of ${sm?.orders.count ?? 0} orders`} />
+              <Stat bubble icon="check" tone="ok" label={filtered ? "Paid in range" : "Total paid"} value={money(filtered ? paidInRange : bal.total_paid)} hint={`${paymentCount} payments`} />
               <Stat bubble icon="alert" tone={bal.total_outstanding > 0 ? "danger" : "ok"} label="Outstanding now" value={money(bal.total_outstanding)} hint={bal.total_outstanding > 0 ? `${bal.open_orders} open orders, still to collect` : "nothing due"} />
-              <Stat bubble icon="customers" label="Visits" value={visits.length} hint={visits[0] ? `last ${dateTime(visits[0].checked_in_at)}` : "none in this range"} />
-              <Stat bubble icon="clock" label="Last payment" value={lastPayment ? money(lastPayment.amount) : "-"} hint={lastPayment ? dateTime(lastPayment.payment_date) : "none in this range"} />
+              <Stat bubble icon="customers" label="Visits" value={visitCount} hint={lastVisit ? `last ${dateTime(lastVisit)}` : "none in this range"} />
+              <Stat bubble icon="clock" label="Last payment" value={lastPayment ? money(lastPayment.amount) : "-"} hint={lastPayment ? dateTime(lastPayment.date) : "none in this range"} />
             </div>
           )}
 
           <div className="card table-wrap">
-            <div className="card-title"><h2>Payments received</h2><span className="muted">{payments.length} payments, {money(payments.reduce((t, p) => t + Number(p.amount), 0))}</span></div>
+            <div className="card-title"><h2>Payments received</h2><span className="muted">{paymentCount} payments, {money(paidInRange)}</span></div>
             <table>
               <thead><tr><th>Date</th><th>Bill</th><th>Method</th><th>Reference</th><th>Recorded by</th><th>Notes</th><th className="num">Amount</th></tr></thead>
               <tbody>
@@ -186,6 +201,7 @@ export default function CustomerDetailPage() {
                   </tr>
                 ))}
                 {payments.length === 0 && <tr><td colSpan={7} className="muted">No payments found</td></tr>}
+                {showMore(payments.length, paymentCount, 7)}
               </tbody>
             </table>
           </div>
@@ -195,7 +211,7 @@ export default function CustomerDetailPage() {
             <table>
               <thead><tr><th>Order</th><th>Date</th><th>Approval</th><th>Payment</th><th className="num">Total</th><th className="num">Paid</th><th className="num">Remaining</th></tr></thead>
               <tbody>
-                {data.order_balances.map((o) => (
+                {orders.map((o) => (
                   <tr key={o.order_id}>
                     <td><Link href={`/admin/orders/${o.order_id}`}>{o.order_number}</Link></td>
                     <td>{dateTime(o.order_date)}</td>
@@ -204,13 +220,14 @@ export default function CustomerDetailPage() {
                     <td className="num">{money(o.grand_total)}</td><td className="num">{money(o.amount_paid)}</td><td className="num">{money(o.amount_remaining)}</td>
                   </tr>
                 ))}
-                {data.order_balances.length === 0 && <tr><td colSpan={7} className="muted">No orders found</td></tr>}
+                {orders.length === 0 && <tr><td colSpan={7} className="muted">No orders found</td></tr>}
+                {showMore(orders.length, sm?.orders.count ?? 0, 7)}
               </tbody>
             </table>
           </div>
 
           <div className="card table-wrap">
-            <div className="card-title"><h2>Visits by salespeople</h2><span className="muted">{visits.length} visits{visits[0] ? `, last ${dateTime(visits[0].checked_in_at)}` : ""}</span></div>
+            <div className="card-title"><h2>Visits by salespeople</h2><span className="muted">{visitCount} visits{lastVisit ? `, last ${dateTime(lastVisit)}` : ""}</span></div>
             <table>
               <thead><tr><th>Visited at</th><th>Salesperson</th><th className="num">Distance from shop</th><th>Result</th><th>Notes</th></tr></thead>
               <tbody>
@@ -227,13 +244,14 @@ export default function CustomerDetailPage() {
                   );
                 })}
                 {visits.length === 0 && <tr><td colSpan={5} className="muted">No visits found</td></tr>}
+                {showMore(visits.length, visitCount, 5)}
               </tbody>
             </table>
           </div>
 
           <div className="card">
             <h2>What this customer buys</h2>
-            {topProducts.length ? <HBars rows={topProducts.map(([name, p]) => ({ label: name, value: p.value, sub: `${p.qty} ${p.unit}` }))} format={money} /> : <div className="empty">No approved orders in this range</div>}
+            {topProducts.length ? <HBars rows={topProducts.map((p) => ({ label: p.name, value: p.value, sub: `${p.qty} ${p.unit}` }))} format={money} /> : <div className="empty">No approved orders in this range</div>}
           </div>
 
           <div className="card table-wrap">
@@ -241,7 +259,10 @@ export default function CustomerDetailPage() {
             <table>
               <thead><tr><th>Date</th><th>Entry</th><th>Reference</th><th className="num">Invoiced</th><th className="num">Paid</th><th className="num">Balance</th></tr></thead>
               <tbody>
-                {data.customer_ledger.map((l, i) => (
+                {ledger.length >= listLimit && (
+                  <tr><td colSpan={6}><button type="button" className="secondary" onClick={() => setLimit(limit + 100)}>Show older entries</button></td></tr>
+                )}
+                {ledger.map((l, i) => (
                   <tr key={i}>
                     <td>{dateTime(l.entry_date)}</td>
                     <td><Link href={`/admin/orders/${l.order_id}`}>{l.entry_type}</Link></td>
@@ -251,7 +272,7 @@ export default function CustomerDetailPage() {
                     <td className="num"><strong>{money(l.running_balance)}</strong></td>
                   </tr>
                 ))}
-                {data.customer_ledger.length === 0 && <tr><td colSpan={6} className="muted">No entries found</td></tr>}
+                {ledger.length === 0 && <tr><td colSpan={6} className="muted">No entries found</td></tr>}
               </tbody>
             </table>
           </div>
