@@ -29,19 +29,36 @@ const STATUS: Record<string, { label: string; tone: "ok" | "warn" | "danger" }> 
   cancelled: { label: "Cancelled", tone: "danger" },
 };
 
+const SAVED_KEY = "salesOrdersFilters";
+
 function Orders() {
-  const params = useSearchParams();
+  const urlParams = useSearchParams();
+  // Filters come from the address, or else from the last visit (bottom tab, back link), so the list looks the same when you come back.
+  const [params] = useState(() => {
+    if (urlParams.toString()) return new URLSearchParams(urlParams.toString());
+    try { return new URLSearchParams(sessionStorage.getItem(SAVED_KEY) ?? ""); } catch { return new URLSearchParams(); }
+  });
   const initial = (["pending", "approved", "rejected", "cancelled"].includes(params.get("filter") ?? "") ? params.get("filter") : "all") as Status;
   const [status, setStatus] = useState<Status>(initial);
-  const [period, setPeriod] = useState<Period>("today");
-  const [search, setSearch] = useState("");
+  const initialPeriod = (["all", "today", "7d", "30d"].includes(params.get("period") ?? "") ? params.get("period") : "today") as Period;
+  const [period, setPeriod] = useState<Period>(initialPeriod);
+  const [search, setSearch] = useState(params.get("q") ?? "");
   const [limit, setLimit] = useState(50);
   // Wait until typing pauses before asking the server, instead of one request per key press.
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(search.trim());
   useEffect(() => {
     const t = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(t);
   }, [search]);
+  // Keep the filters in the address, so coming back from an order shows the same list.
+  useEffect(() => {
+    const q = new URLSearchParams();
+    if (status !== "all") q.set("filter", status);
+    q.set("period", period);
+    if (query) q.set("q", query);
+    window.history.replaceState(null, "", `${window.location.pathname}?${q}`);
+    try { sessionStorage.setItem(SAVED_KEY, q.toString()); } catch {}
+  }, [status, period, query]);
 
   const today = istToday();
   const since = period === "today" ? today : period === "7d" ? addDays(today, -6) : period === "30d" ? addDays(today, -29) : null;

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { addDays, istToday } from "@/lib/dates";
 import { money, dateTime } from "@/lib/format";
 import { useApi } from "@/lib/api";
 import { Badge, PageHead, Pagination, SkeletonRows, Stat, State } from "@/components/ui";
@@ -20,22 +21,62 @@ interface Data {
   totalsByStatus: { grandTotal: StatusTotals; amountPaid: StatusTotals; amountRemaining: StatusTotals };
 }
 
+type Period = "all" | "today" | "yesterday" | "7d" | "custom";
+const PERIODS: [Period, string][] = [["all", "All time"], ["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["custom", "Custom"]];
+const SAVED_KEY = "adminOrdersFilters";
+
+function rangeFor(period: Period, today: string): { from: string; to: string } {
+  if (period === "today") return { from: today, to: today };
+  if (period === "yesterday") return { from: addDays(today, -1), to: addDays(today, -1) };
+  if (period === "7d") return { from: addDays(today, -6), to: today };
+  return { from: "", to: "" };
+}
+
 function Orders() {
-  const params = useSearchParams();
+  const urlParams = useSearchParams();
+  // Filters come from the address, or else from the last visit, so coming back from an order shows the same list.
+  const [params] = useState(() => {
+    if (urlParams.toString()) return new URLSearchParams(urlParams.toString());
+    try { return new URLSearchParams(sessionStorage.getItem(SAVED_KEY) ?? ""); } catch { return new URLSearchParams(); }
+  });
+  const today = istToday();
   const [approval, setApproval] = useState(params.get("approval") ?? "");
-  const [payment, setPayment] = useState("");
-  const [search, setSearch] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [page, setPage] = useState(1);
+  const [payment, setPayment] = useState(params.get("payment") ?? "");
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const [period, setPeriodState] = useState<Period>(PERIODS.some(([p]) => p === params.get("period")) ? params.get("period") as Period : "all");
+  const [from, setFrom] = useState(params.get("from") ?? "");
+  const [to, setTo] = useState(params.get("to") ?? "");
+  const [page, setPage] = useState(Math.max(1, Number(params.get("page")) || 1));
+
+  // Today / Yesterday / Last 7 days are worked out from today's date each visit; Custom keeps its own dates.
+  const range = period === "custom" ? { from, to } : rangeFor(period, today);
+  const setPeriod = (p: Period) => {
+    setPeriodState(p);
+    setPage(1);
+    if (p === "custom" && !from && !to) { setFrom(today); setTo(today); }
+  };
+
+  useEffect(() => {
+    const q = new URLSearchParams();
+    if (approval) q.set("approval", approval);
+    if (payment) q.set("payment", payment);
+    if (search.trim()) q.set("q", search.trim());
+    if (period !== "all") q.set("period", period);
+    if (period === "custom" && from) q.set("from", from);
+    if (period === "custom" && to) q.set("to", to);
+    if (page > 1) q.set("page", String(page));
+    const qs = q.toString();
+    window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    try { sessionStorage.setItem(SAVED_KEY, qs); } catch {}
+  }, [approval, payment, search, period, from, to, page]);
 
   const { data, error, loading } = useApi<Data>("orders", {
     page,
     approval: approval || undefined,
     payment: payment || undefined,
     search: search.trim() || undefined,
-    from: from ? `${from}T00:00:00+05:30` : undefined,
-    to: to ? `${to}T23:59:59+05:30` : undefined,
+    from: range.from ? `${range.from}T00:00:00+05:30` : undefined,
+    to: range.to ? `${range.to}T23:59:59+05:30` : undefined,
   });
   const rows = data?.order_balances ?? [];
   const t = data?.totalsByStatus;
@@ -52,8 +93,8 @@ function Orders() {
   const setApprovalReset = resetPage(setApproval);
   const setPaymentReset = resetPage(setPayment);
   const setSearchReset = resetPage(setSearch);
-  const setFromReset = resetPage(setFrom);
-  const setToReset = resetPage(setTo);
+  const setFromReset = (v: string) => { setFrom(v); setPeriodState("custom"); setPage(1); };
+  const setToReset = (v: string) => { setTo(v); setPeriodState("custom"); setPage(1); };
 
   return (
     <>
@@ -70,9 +111,16 @@ function Orders() {
             <option value="">All</option><option value="pending">Unpaid</option><option value="partial">Partial</option><option value="paid">Paid</option>
           </select>
         </label>
-        <label className="field">From<input type="date" value={from} onChange={(e) => setFromReset(e.target.value)} /></label>
-        <label className="field">To<input type="date" value={to} onChange={(e) => setToReset(e.target.value)} /></label>
-        <button className="secondary" onClick={() => { setApproval(""); setPayment(""); setSearch(""); setFrom(""); setTo(""); setPage(1); }}>Clear</button>
+        {period === "custom" && (
+          <>
+            <label className="field">From<input type="date" value={from} max={to || today} onChange={(e) => setFromReset(e.target.value)} /></label>
+            <label className="field">To<input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setToReset(e.target.value)} /></label>
+          </>
+        )}
+        <button className="secondary" onClick={() => { setApproval(""); setPayment(""); setSearch(""); setPeriodState("all"); setFrom(""); setTo(""); setPage(1); }}>Clear</button>
+      </div>
+      <div className="chips" style={{ marginBottom: 8 }}>
+        {PERIODS.map(([p, label]) => <button key={p} className={period === p ? "on" : ""} onClick={() => setPeriod(p)}>{label}</button>)}
       </div>
       <div className="chips" style={{ marginBottom: 12 }}>
         {[["", "All"], ["pending", "Waiting approval"], ["approved", "Approved"], ["rejected", "Rejected"], ["cancelled", "Cancelled"]].map(([v, l]) => (
