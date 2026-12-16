@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Icon } from "@/components/icons";
-import { useApi } from "@/lib/api";
+import { api, useApi } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { Loader } from "@/components/ui";
 
 interface Data {
   orders_by_pk: {
     id: number; order_number: string; order_date: string; approval_status: string; approved_at: string | null; rejection_reason: string | null;
+    cancelled_at: string | null; cancel_reason: string | null; edited_at: string | null;
     invoice_number: string | null; subtotal: number; discount_amount: number; cgst_amount: number; sgst_amount: number; igst_amount: number; round_off: number; grand_total: number; notes: string | null;
     customer: { business_name: string; phone: string };
     order_items: { id: number; product_name: string; unit: string; quantity: number; unit_price: number; taxable_amount: number }[];
@@ -19,25 +20,52 @@ interface Data {
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
-  const placed = useSearchParams().get("placed") === "1";
-  const { data, loading } = useApi<Data>(`orders/${id}`, undefined, 30000);
+  const search = useSearchParams();
+  const router = useRouter();
+  const placed = search.get("placed") === "1";
+  const edited = search.get("edited") === "1";
+  const { data, loading, reload } = useApi<Data>(`orders/${id}`, undefined, 30000);
   const o = data?.orders_by_pk;
+  const [cancelling, setCancelling] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function cancelOrder() {
+    const reason = window.prompt("Cancel this order? It will not go to the office.\n\nReason (optional):", "");
+    if (reason === null) return;
+    setCancelling(true);
+    setActionError(null);
+    try {
+      await api(`orders/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) });
+      router.replace(`/sales/orders/${id}`);
+      reload();
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   if (loading && !data) return <Loader label="Loading order" />;
   if (!o) return <div className="sa-empty">Order not found.</div>;
 
   const approved = o.approval_status === "approved";
   const rejected = o.approval_status === "rejected";
+  const cancelled = o.approval_status === "cancelled";
+  const pending = o.approval_status === "pending";
   const steps = [
-    { label: "Order placed", sub: dateTime(o.order_date), done: true, bad: false },
-    { label: rejected ? "Rejected by office" : "Approved by office", sub: rejected ? o.rejection_reason ?? "" : approved ? dateTime(o.approved_at) : "Waiting for the office", done: approved || rejected, bad: rejected },
+    { label: "Order placed", sub: dateTime(o.order_date) + (o.edited_at ? ` (edited ${dateTime(o.edited_at)})` : ""), done: true, bad: false },
+    cancelled
+      ? { label: "Cancelled", sub: [dateTime(o.cancelled_at), o.cancel_reason].filter(Boolean).join(" - "), done: true, bad: true }
+      : { label: rejected ? "Rejected by office" : "Approved by office", sub: rejected ? o.rejection_reason ?? "" : approved ? dateTime(o.approved_at) : "Waiting for the office", done: approved || rejected, bad: rejected },
   ];
 
   return (
     <>
       <Link href="/sales/orders" className="sa-back">&larr; All orders</Link>
 
-      {placed && <div className="sa-banner ok"><Icon name="check" /><div><strong>Order placed.</strong> The office will approve it soon.</div></div>}
+      {edited && pending && <div className="sa-banner ok"><Icon name="check" /><div><strong>Order updated.</strong> The customer gets the new order on WhatsApp.</div></div>}
+      {actionError && <div className="sa-banner danger"><div>{actionError}</div></div>}
+      {placed && !cancelled && <div className="sa-banner ok"><Icon name="check" /><div><strong>Order placed.</strong> The office will approve it soon.</div></div>}
 
       <div className="sa-card">
         <div className="sa-row">
@@ -59,6 +87,8 @@ function Detail() {
           <a className="sa-action" href={`tel:${o.customer.phone}`}><Icon name="phone" />Call</a>
           <a className="sa-action" href={`/backend/orders/${id}/pdf`} target="_blank" rel="noreferrer"><Icon name="pdf" />Order PDF</a>
           {approved && <a className="sa-action" href={`/backend/orders/${id}/pdf?type=invoice`} target="_blank" rel="noreferrer"><Icon name="pdf" />Invoice</a>}
+          {pending && <Link className="sa-action" href={`/sales/orders/new?edit=${id}`}><Icon name="edit" />Edit</Link>}
+          {pending && <button type="button" className="sa-action danger" disabled={cancelling} onClick={cancelOrder}><Icon name="close" />{cancelling ? "Cancelling..." : "Cancel order"}</button>}
         </div>
       </div>
 

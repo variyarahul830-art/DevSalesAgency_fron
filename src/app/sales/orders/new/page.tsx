@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/CustomerCard";
 import { Icon } from "@/components/icons";
 import { Sheet, useToast } from "@/components/sales";
@@ -10,6 +10,13 @@ import { money } from "@/lib/format";
 import { orderTotals } from "@/lib/pricing";
 import { isInterState } from "@/lib/gst";
 import { Loader } from "@/components/ui";
+
+interface EditOrder {
+  orders_by_pk: {
+    id: number; customer_id: number; order_number: string; approval_status: string; notes: string | null;
+    order_items: { product_id: number; quantity: number; free_qty: number }[];
+  } | null;
+}
 
 interface Data {
   customers: { id: number; business_name: string; city: string | null; phone: string; state: string | null; gst_number: string | null }[];
@@ -29,6 +36,27 @@ function NewOrder() {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Edit mode (?edit=<orderId>): the same screen, prefilled with a pending order; saving updates it.
+  const editId = params.get("edit") ? Number(params.get("edit")) : null;
+  const { data: editing } = useApi<EditOrder>(editId ? `orders/${editId}` : null);
+  const editOrder = editing?.orders_by_pk ?? null;
+  const freeQty = useRef<Record<number, number>>({});
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!editOrder || prefilled.current) return;
+    prefilled.current = true;
+    const q: Record<number, number> = {};
+    for (const i of editOrder.order_items) {
+      q[i.product_id] = (q[i.product_id] ?? 0) + Number(i.quantity);
+      freeQty.current[i.product_id] = (freeQty.current[i.product_id] ?? 0) + Number(i.free_qty ?? 0);
+    }
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time prefill from the loaded order */
+    setQty(q);
+    setCustomerId(editOrder.customer_id);
+    setNotes(editOrder.notes ?? "");
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [editOrder]);
+
   const customer = data?.customers.find((c) => c.id === customerId);
   const chosen = (data?.products ?? []).filter((p) => (qty[p.id] ?? 0) > 0);
   const totals = orderTotals(
@@ -37,7 +65,9 @@ function NewOrder() {
   );
   const itemCount = chosen.reduce((t, p) => t + qty[p.id], 0);
 
-  const setQuantity = (id: number, value: number) => setQty((q) => ({ ...q, [id]: Math.max(0, Math.min(1_000_000, Number.isFinite(value) ? value : 0)) }));
+  // A salesperson can order at most what is in stock.
+  const stockOf = (id: number) => Math.max(0, Number(data?.products.find((p) => p.id === id)?.stock_quantity ?? 0));
+  const setQuantity = (id: number, value: number) => setQty((q) => ({ ...q, [id]: Math.max(0, Math.min(stockOf(id), Number.isFinite(value) ? value : 0)) }));
 
   const customers = (data?.customers ?? []).filter((c) => !customerSearch.trim() || `${c.business_name} ${c.city ?? ""} ${c.phone}`.toLowerCase().includes(customerSearch.trim().toLowerCase()));
   const products = (data?.products ?? []).filter((p) => !productSearch.trim() || `${p.product_name} ${p.sku}`.toLowerCase().includes(productSearch.trim().toLowerCase()));
@@ -46,9 +76,15 @@ function NewOrder() {
     if (!customerId || chosen.length === 0) return;
     setBusy(true);
     try {
+      const items = chosen.map((p) => ({ productId: p.id, quantity: qty[p.id], freeQty: freeQty.current[p.id] ?? 0 }));
+      if (editId) {
+        await api(`orders/${editId}`, { method: "PATCH", body: JSON.stringify({ items, notes }) });
+        router.replace(`/sales/orders/${editId}?edited=1`);
+        return;
+      }
       const res = await api<{ order: { id: number } }>("orders", {
         method: "POST",
-        body: JSON.stringify({ customerId, items: chosen.map((p) => ({ productId: p.id, quantity: qty[p.id] })), notes }),
+        body: JSON.stringify({ customerId, items, notes }),
       });
       router.replace(`/sales/orders/${res.order.id}?placed=1`);
     } catch (e) {
@@ -57,6 +93,11 @@ function NewOrder() {
       setReview(false);
     }
   }
+
+  if (editId && editing && (!editOrder || editOrder.approval_status !== "pending")) {
+    return <div className="sa-empty">{editOrder ? `This order is ${editOrder.approval_status} and can no longer be edited.` : "Order not found."}</div>;
+  }
+  if (editId && !customer) return <Loader label="Loading order" />;
 
   // Step 1: choose the customer.
   if (!customer) {
@@ -84,8 +125,8 @@ function NewOrder() {
       {toast.node}
       <div className="sa-card sa-row sa-sticky-customer">
         <Avatar name={customer.business_name} id={customer.id} />
-        <div className="sa-grow"><div className="sa-sub">Order for</div><div className="sa-title">{customer.business_name}</div></div>
-        <button className="sa-link-btn" onClick={() => setCustomerId(null)}>Change</button>
+        <div className="sa-grow"><div className="sa-sub">{editOrder ? `Editing ${editOrder.order_number} for` : "Order for"}</div><div className="sa-title">{customer.business_name}</div></div>
+        {!editId && <button className="sa-link-btn" onClick={() => setCustomerId(null)}>Change</button>}
       </div>
 
       <div className="sa-step"><span>2</span>Add products</div>
@@ -93,7 +134,8 @@ function NewOrder() {
 
       {products.map((p) => {
         const q = qty[p.id] ?? 0;
-        const over = q > Number(p.stock_quantity);
+        const stock = Number(p.stock_quantity);
+        const atMax = q > 0 && q >= stock;
         return (
           <div key={p.id} className={`sa-card sa-product${q > 0 ? " picked" : ""}`}>
             <div className="sa-grow">
@@ -101,17 +143,17 @@ function NewOrder() {
               <div className="sa-sub">{money(p.selling_price)} / {p.unit}{Number(p.mrp) > 0 ? ` (MRP ${money(p.mrp)})` : ""}{Number(p.discount_percent) > 0 ? ` (${p.discount_percent}% off)` : ""} + GST {Number(p.cgst_rate) + Number(p.sgst_rate)}%</div>
               <div className="sa-tags">
                 <span className={`sa-tag${Number(p.stock_quantity) <= 0 ? " danger" : ""}`}>{Number(p.stock_quantity) <= 0 ? "Out of stock" : `${p.stock_quantity} in stock`}</span>
-                {over && <span className="sa-tag warn">More than in stock</span>}
+                {atMax && <span className="sa-tag warn">Max {stock} in stock</span>}
               </div>
             </div>
             {q > 0 ? (
               <div className="sa-stepper">
                 <button onClick={() => setQuantity(p.id, q - 1)} aria-label="Less"><Icon name="minus" /></button>
                 <input inputMode="decimal" value={q} onChange={(e) => setQuantity(p.id, Number(e.target.value))} aria-label={`Quantity of ${p.product_name}`} />
-                <button onClick={() => setQuantity(p.id, q + 1)} aria-label="More"><Icon name="plus" /></button>
+                <button onClick={() => setQuantity(p.id, q + 1)} disabled={atMax} aria-label="More"><Icon name="plus" /></button>
               </div>
             ) : (
-              <button className="sa-add" onClick={() => setQuantity(p.id, 1)}><Icon name="plus" />Add</button>
+              <button className="sa-add" disabled={stock <= 0} onClick={() => setQuantity(p.id, Math.min(1, stock))}><Icon name="plus" />Add</button>
             )}
           </div>
         );
@@ -143,8 +185,8 @@ function NewOrder() {
           {totals.roundOff !== 0 && <div className="sa-line"><span>Round off</span><span>{money(totals.roundOff)}</span></div>}
           <div className="sa-line total"><span>Total</span><span>{money(totals.total)}</span></div>
           <label className="field" style={{ marginTop: 12 }}>Note for the office (optional)<input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-          <p className="sa-hint">The office approves the order and checks stock. The customer gets the order on WhatsApp.</p>
-          <button className="sa-wide" disabled={busy} onClick={placeOrder}>{busy ? "Placing order..." : "Place order"}</button>
+          <p className="sa-hint">Stock is checked again when the office approves. The customer gets the order on WhatsApp.</p>
+          <button className="sa-wide" disabled={busy} onClick={placeOrder}>{busy ? (editId ? "Saving..." : "Placing order...") : editId ? "Save changes" : "Place order"}</button>
         </div>
       </Sheet>
     </>

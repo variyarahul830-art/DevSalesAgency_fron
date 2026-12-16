@@ -6,16 +6,20 @@ import { FormEvent, useState } from "react";
 import { api, useApi } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { Badge, Stat, State } from "@/components/ui";
+import { Modal } from "@/components/Modal";
+import OrderEditor from "@/components/OrderEditor";
 
 interface OrderData {
   orders_by_pk: {
     id: number; order_number: string; order_date: string; approval_status: string; approved_at: string | null;
-    rejection_reason: string | null; invoice_number: string | null; invoice_date: string | null; notes: string | null;
+    rejection_reason: string | null; cancelled_at: string | null; cancel_reason: string | null; edited_at: string | null;
+    refund_status: "refunded" | "not_refunded" | null; refund_amount: number | null; cancelled_by_user: { name: string } | null;
+    invoice_number: string | null; invoice_date: string | null; notes: string | null;
     subtotal: number; discount_amount: number; cgst_amount: number; sgst_amount: number; igst_amount: number; round_off: number; grand_total: number;
     customer: { id: number; business_name: string; contact_person: string | null; phone: string; gst_number: string | null; address_line1: string; city: string | null; state: string | null };
     salesperson: { name: string; phone: string };
     approved_by_user: { name: string } | null;
-    order_items: { id: number; sku: string; hsn_code: string | null; product_name: string; unit: string; quantity: number; free_qty: number; unit_price: number; discount_percent: number; discount_amount: number; taxable_amount: number; cgst_rate: number; cgst_amount: number; sgst_rate: number; sgst_amount: number; igst_rate: number; igst_amount: number }[];
+    order_items: { id: number; product_id: number; sku: string; hsn_code: string | null; product_name: string; unit: string; quantity: number; free_qty: number; unit_price: number; discount_percent: number; discount_amount: number; taxable_amount: number; cgst_rate: number; cgst_amount: number; sgst_rate: number; sgst_amount: number; igst_rate: number; igst_amount: number }[];
     payments: { id: number; amount: number; payment_method: string; transaction_reference: string | null; payment_date: string; notes: string | null; received_by_user: { name: string } | null }[];
     whatsapp_messages: { id: number; kind: string; status: string; error: string | null; created_at: string }[];
   } | null;
@@ -28,6 +32,9 @@ export default function OrderDetailPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  // Set when cancelling an approved order that has payments: the admin says what happened to the money.
+  const [refundAsk, setRefundAsk] = useState<{ paid: number; reason: string } | null>(null);
 
   async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -50,6 +57,38 @@ export default function OrderDetailPage() {
     if (reason === null) return;
     return run(() => api(`orders/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }), "Order rejected");
   };
+  async function cancelOrder() {
+    const approved = data?.orders_by_pk?.approval_status === "approved";
+    const reason = window.prompt(
+      approved ? "Cancel this approved order? Its stock will be put back.\n\nReason (optional):" : "Cancel this order?\n\nReason (optional):",
+      "",
+    );
+    if (reason === null) return;
+    await sendCancel(reason, null);
+  }
+
+  async function sendCancel(reason: string, refund: "refunded" | "not_refunded" | null) {
+    setBusy(true);
+    setActionError(null);
+    setMessage(null);
+    try {
+      const res = await api<{ ok?: boolean; stockRestored?: boolean; needsRefundChoice?: boolean; paid?: number }>(
+        `orders/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason, refund }) },
+      );
+      if (res.needsRefundChoice) {
+        setRefundAsk({ paid: Number(res.paid), reason });
+      } else {
+        setRefundAsk(null);
+        setMessage(res.stockRestored ? "Order cancelled and its stock put back" : "Order cancelled");
+        reload();
+      }
+    } catch (e) {
+      setActionError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const resend = (kind: "order_details" | "invoice") =>
     run(() => api(`orders/${id}/resend`, { method: "POST", body: JSON.stringify({ kind }) }), "WhatsApp message queued (see the log below)");
 
@@ -90,8 +129,12 @@ export default function OrderDetailPage() {
             {o.approval_status === "pending" && (
               <>
                 <button disabled={busy} onClick={approve}>Approve order</button>
+                <button className="secondary" disabled={busy} onClick={() => setEditing(true)}>Edit order</button>
                 <button className="danger" disabled={busy} onClick={reject}>Reject</button>
               </>
+            )}
+            {(o.approval_status === "pending" || o.approval_status === "approved") && (
+              <button className="danger" disabled={busy} onClick={cancelOrder}>Cancel order</button>
             )}
           </div>
 
@@ -122,7 +165,15 @@ export default function OrderDetailPage() {
                 <dt>Salesperson</dt><dd>{o.salesperson.name} ({o.salesperson.phone})</dd>
                 <dt>Approved by</dt><dd>{o.approved_by_user ? `${o.approved_by_user.name} on ${dateTime(o.approved_at)}` : "-"}</dd>
                 <dt>Invoice no.</dt><dd>{o.invoice_number ?? "-"}</dd>
+                {o.edited_at && (<><dt>Last edited</dt><dd>{dateTime(o.edited_at)}</dd></>)}
                 {o.rejection_reason && (<><dt>Rejected because</dt><dd>{o.rejection_reason}</dd></>)}
+                {o.approval_status === "cancelled" && (
+                  <>
+                    <dt>Cancelled</dt>
+                    <dd>{dateTime(o.cancelled_at)}{o.cancelled_by_user ? ` by ${o.cancelled_by_user.name}` : ""}{o.cancel_reason ? ` - ${o.cancel_reason}` : ""}</dd>
+                    {o.refund_status && (<><dt>Payment</dt><dd>{money(o.refund_amount)} {o.refund_status === "refunded" ? "refunded to the customer" : "not refunded (kept by the agency)"}</dd></>)}
+                  </>
+                )}
                 {o.notes && (<><dt>Notes</dt><dd>{o.notes}</dd></>)}
               </dl>
             </div>
@@ -186,6 +237,29 @@ export default function OrderDetailPage() {
               </form>
             )}
           </div>
+
+          <Modal open={editing} wide title={`Edit ${o.order_number}`} onClose={() => setEditing(false)}>
+            <OrderEditor
+              orderId={o.id}
+              notes={o.notes}
+              initial={o.order_items.map((i) => ({ productId: i.product_id, name: i.product_name, unit: i.unit, quantity: Number(i.quantity), free: Number(i.free_qty) }))}
+              onCancel={() => setEditing(false)}
+              onDone={() => { setEditing(false); setMessage("Order updated; the customer gets the new order on WhatsApp"); reload(); }}
+            />
+          </Modal>
+
+          <Modal open={!!refundAsk} title="Payment on this order" onClose={() => setRefundAsk(null)}>
+            {refundAsk && (
+              <>
+                <p>{money(refundAsk.paid)} was already received for this order. What happened to that money?</p>
+                <div className="row" style={{ gap: 10 }}>
+                  <button disabled={busy} onClick={() => sendCancel(refundAsk.reason, "refunded")}>I refunded {money(refundAsk.paid)} to the customer</button>
+                  <button className="secondary" disabled={busy} onClick={() => sendCancel(refundAsk.reason, "not_refunded")}>Not refunded</button>
+                  <button className="secondary" disabled={busy} onClick={() => setRefundAsk(null)}>Don&apos;t cancel</button>
+                </div>
+              </>
+            )}
+          </Modal>
 
           <div className="card table-wrap">
             <h2>WhatsApp log</h2>

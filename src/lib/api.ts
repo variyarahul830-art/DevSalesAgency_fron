@@ -59,14 +59,16 @@ function toQuery(params?: Record<string, unknown>): string {
 }
 
 /** Loads a GET endpoint on mount, when `params` change, on reload(), and every `pollMs` if given. */
-export function useApi<T>(path: string, params?: Record<string, unknown>, pollMs?: number) {
+/** Loads `path` (with `params`), optionally polling. A `null` path loads nothing. */
+export function useApi<T>(path: string | null, params?: Record<string, unknown>, pollMs?: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(path !== null);
   const key = JSON.stringify(params ?? {});
 
   const load = useCallback(
     (showLoading: boolean) => {
+      if (path === null) return;
       if (showLoading) setLoading(true);
       // Background refreshes (polling, reload after a save) stay silent: no top progress bar.
       api<T>(`${path}${toQuery(JSON.parse(key))}`, {}, { silent: !showLoading })

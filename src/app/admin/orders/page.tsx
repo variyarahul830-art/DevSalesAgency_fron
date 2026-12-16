@@ -11,7 +11,7 @@ interface Row {
   order_id: number; order_number: string; order_date: string; customer_name: string; salesperson_name: string;
   approval_status: string; computed_payment_status: string | null; grand_total: number; amount_paid: number; amount_remaining: number;
 }
-interface StatusTotals { pending: number; approved: number; rejected: number }
+interface StatusTotals { pending: number; approved: number; rejected: number; cancelled?: number }
 interface Data {
   order_balances: Row[];
   page: number;
@@ -62,7 +62,7 @@ function Orders() {
         <label className="field grow">Search<input value={search} onChange={(e) => setSearchReset(e.target.value)} placeholder="Order no, invoice, customer" /></label>
         <label className="field">Approval
           <select value={approval} onChange={(e) => setApprovalReset(e.target.value)}>
-            <option value="">All</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+            <option value="">All</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option>
           </select>
         </label>
         <label className="field">Payment
@@ -75,7 +75,7 @@ function Orders() {
         <button className="secondary" onClick={() => { setApproval(""); setPayment(""); setSearch(""); setFrom(""); setTo(""); setPage(1); }}>Clear</button>
       </div>
       <div className="chips" style={{ marginBottom: 12 }}>
-        {[["", "All"], ["pending", "Waiting approval"], ["approved", "Approved"], ["rejected", "Rejected"]].map(([v, l]) => (
+        {[["", "All"], ["pending", "Waiting approval"], ["approved", "Approved"], ["rejected", "Rejected"], ["cancelled", "Cancelled"]].map(([v, l]) => (
           <button key={v} className={approval === v ? "on" : ""} onClick={() => setApprovalReset(v)}>{l}</button>
         ))}
       </div>

@@ -12,27 +12,28 @@ import { Loader } from "@/components/ui";
 interface Data {
   orders: Row[];
   hasMore: boolean;
-  byStatus: Record<"all" | "pending" | "approved" | "rejected", { count: number; value: number }>;
+  byStatus: Record<Status, { count: number; value: number }>;
 }
 interface Row {
   id: number; order_number: string; order_date: string; approval_status: string; grand_total: number;
   customer: { business_name: string };
 }
 
-type Status = "all" | "pending" | "approved" | "rejected";
+type Status = "all" | "pending" | "approved" | "rejected" | "cancelled";
 type Period = "all" | "today" | "7d" | "30d";
 
 const STATUS: Record<string, { label: string; tone: "ok" | "warn" | "danger" }> = {
   pending: { label: "Waiting", tone: "warn" },
   approved: { label: "Approved", tone: "ok" },
   rejected: { label: "Rejected", tone: "danger" },
+  cancelled: { label: "Cancelled", tone: "danger" },
 };
 
 function Orders() {
   const params = useSearchParams();
-  const initial = (["pending", "approved", "rejected"].includes(params.get("filter") ?? "") ? params.get("filter") : "all") as Status;
+  const initial = (["pending", "approved", "rejected", "cancelled"].includes(params.get("filter") ?? "") ? params.get("filter") : "all") as Status;
   const [status, setStatus] = useState<Status>(initial);
-  const [period, setPeriod] = useState<Period>("all");
+  const [period, setPeriod] = useState<Period>("today");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(50);
   // Wait until typing pauses before asking the server, instead of one request per key press.
@@ -59,7 +60,7 @@ function Orders() {
   const total = data?.byStatus[status].value ?? 0;
   const matching = data?.byStatus[status].count ?? 0;
 
-  const statuses: [Status, string][] = [["all", "All"], ["pending", "Waiting"], ["approved", "Approved"], ["rejected", "Rejected"]];
+  const statuses: [Status, string][] = [["all", "All"], ["pending", "Waiting"], ["approved", "Approved"], ["rejected", "Rejected"], ["cancelled", "Cancelled"]];
   const periods: [Period, string][] = [["all", "Any time"], ["today", "Today"], ["7d", "7 days"], ["30d", "30 days"]];
 
   return (

@@ -42,9 +42,16 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
   const stateRef = useRef<HTMLInputElement>(null);
   const pincodeRef = useRef<HTMLInputElement>(null);
 
-  // Only fills a field if it's still empty, so it never overwrites what the user already typed.
+  // Fills a field if it is empty or still holds what an earlier link filled in; never overwrites what the user typed.
+  const autoFilled = useRef(new Map<HTMLInputElement, string>());
   const fillIfEmpty = (ref: React.RefObject<HTMLInputElement | null>, value?: string) => {
-    if (value && ref.current && !ref.current.value.trim()) ref.current.value = value;
+    const el = ref.current;
+    if (!value || !el) return;
+    const current = el.value.trim();
+    if (!current || current === autoFilled.current.get(el)) {
+      el.value = value;
+      autoFilled.current.set(el, value);
+    }
   };
 
   function useMyLocation() {
@@ -55,13 +62,13 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
     );
   }
 
-  async function useMapLink() {
-    if (!mapLink.trim()) return;
+  async function useMapLink(link = mapLink) {
+    if (!link.trim()) return;
     setResolving(true);
     setError(null);
     try {
       const res = await api<{ lat: number; lng: number; placeName?: string; address?: { line1?: string; city?: string; state?: string; pincode?: string } }>(
-        "maps/resolve", { method: "POST", body: JSON.stringify({ url: mapLink.trim() }) },
+        "maps/resolve", { method: "POST", body: JSON.stringify({ url: link.trim() }) },
       );
       setCoords({ lat: res.lat, lng: res.lng });
       fillIfEmpty(businessNameRef, res.placeName);
@@ -105,7 +112,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
     <form onSubmit={submit}>
       <div className="row">
         <label className="field">Business name *<input name="businessName" required defaultValue={customer?.business_name} ref={businessNameRef} /></label>
-        <label className="field">Contact person<input name="contactPerson" defaultValue={customer?.contact_person ?? ""} /></label>
+        <label className="field">Contact name<input name="contactPerson" defaultValue={customer?.contact_person ?? ""} /></label>
         <label className="field">Phone *<input name="phone" required defaultValue={customer?.phone} /></label>
         <label className="field">WhatsApp number<input name="whatsappPhone" defaultValue={customer?.whatsapp_phone ?? ""} placeholder="Same as phone if empty" /></label>
         <label className="field">GST number<input name="gstNumber" defaultValue={customer?.gst_number ?? ""} /></label>
@@ -121,9 +128,25 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
             <button type="button" className="secondary" onClick={useMyLocation}>Use my current location</button>
           </div>
           <div className="muted" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <input value={mapLink} onChange={(e) => setMapLink(e.target.value)} placeholder="Or paste a Google Maps link" style={{ flex: "1 1 260px" }} />
-            <button type="button" className="secondary" disabled={resolving || !mapLink.trim()} onClick={useMapLink}>{resolving ? "Finding..." : "Use link"}</button>
-            <span style={{ flexBasis: "100%" }}>Also fills in business name and address below, if they're still empty.</span>
+            <input
+              value={mapLink}
+              onChange={(e) => setMapLink(e.target.value)}
+              // Pasting a link fills the location and address straight away.
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData("text");
+                if (/https?:\/\/|^\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+\s*$/.test(pasted)) {
+                  e.preventDefault();
+                  setMapLink(pasted.trim());
+                  void useMapLink(pasted);
+                }
+              }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void useMapLink(); } }}
+              placeholder="Or paste a Google Maps link"
+              inputMode="url"
+              style={{ flex: "1 1 260px" }}
+            />
+            <button type="button" className="secondary" disabled={resolving || !mapLink.trim()} onClick={() => useMapLink()}>{resolving ? "Finding..." : "Use link"}</button>
+            <span style={{ flexBasis: "100%" }}>In Google Maps: open the shop, tap Share, then Copy link, and paste it here. Fills in the pin, business name and address.</span>
           </div>
         </div>
       </div>

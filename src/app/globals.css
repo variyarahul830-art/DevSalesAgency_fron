@@ -182,7 +182,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eceff4; color: #44505f; white-space: nowrap; }
 .badge.approved, .badge.paid, .badge.sent, .badge.delivered, .badge.read, .badge.completed { background: var(--ok-soft); color: var(--ok); }
 .badge.pending, .badge.partial, .badge.queued { background: var(--warn-soft); color: var(--warn); }
-.badge.rejected, .badge.failed { background: var(--danger-soft); color: var(--danger); }
+.badge.rejected, .badge.failed, .badge.cancelled { background: var(--danger-soft); color: var(--danger); }
 
 .kv { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 6px 12px; margin: 0; }
 .kv dt { color: var(--muted); }
@@ -721,3 +721,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .sa-sheet-body .input-pincode, .modal .input-pincode { width: 100%; }
   .modal .row > * { flex: 0 0 auto; }
 }
+
+/* ---- Order cancel / edit actions ---- */
+button.sa-action { border: 0; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sa-action.danger { background: var(--danger-soft); color: var(--danger); }
+.sa-action:disabled { opacity: .6; cursor: default; }

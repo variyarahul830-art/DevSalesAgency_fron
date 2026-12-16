@@ -195,7 +195,7 @@ export default function SalespeoplePage() {
             <div className="form-grid">
               <label className="field">Name<input name="name" required defaultValue={form === "add" ? "" : form.name} /></label>
               <label className="field">Phone (login)<input name="phone" required defaultValue={form === "add" ? "" : form.phone} /></label>
-              <label className="field span-2">Email (optional)<input name="email" type="email" defaultValue={form === "add" ? "" : form.email ?? ""} /></label>
+              <label className="field span-2">Email *<input name="email" type="email" required defaultValue={form === "add" ? "" : form.email ?? ""} /></label>
               {form === "add" && <label className="field span-2">Password<input name="password" type="password" minLength={8} required autoComplete="new-password" /><span className="form-hint">At least 8 characters. The salesperson logs in with the phone number and this password.</span></label>}
             </div>
             {formError && <div className="error">{formError}</div>}
