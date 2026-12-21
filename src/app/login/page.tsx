@@ -44,7 +44,7 @@ export default function LoginPage() {
       <form className="card login-card" onSubmit={submit}>
         <div className="login-head">
           <div className="login-logo"><Icon name="box" /></div>
-          <h1>Dev Sales Agency login</h1>
+          <h1>Dev Sales Agency</h1>
           <p className="muted">Sign in to manage orders, stock and field sales</p>
         </div>
 

@@ -57,7 +57,8 @@ function NewOrder() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [editOrder]);
 
-  const customer = data?.customers.find((c) => c.id === customerId);
+  // Ids come from the API as text ("5"), the ?customer= link gives a number: compare as numbers.
+  const customer = customerId === null ? undefined : data?.customers.find((c) => Number(c.id) === Number(customerId));
   const chosen = (data?.products ?? []).filter((p) => (qty[p.id] ?? 0) > 0);
   const totals = orderTotals(
     chosen.map((p) => ({ quantity: qty[p.id], unitPrice: Number(p.selling_price), discountPercent: Number(p.discount_percent), cgstRate: Number(p.cgst_rate), sgstRate: Number(p.sgst_rate) })),

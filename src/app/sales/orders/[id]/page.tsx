@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { api, useApi } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { Loader } from "@/components/ui";
+import { WhatsAppShare } from "@/components/WhatsAppShare";
 
 interface Data {
   orders_by_pk: {
@@ -87,6 +88,7 @@ function Detail() {
           <a className="sa-action" href={`tel:${o.customer.phone}`}><Icon name="phone" />Call</a>
           <a className="sa-action" href={`/backend/orders/${id}/pdf`} target="_blank" rel="noreferrer"><Icon name="pdf" />Order PDF</a>
           {approved && <a className="sa-action" href={`/backend/orders/${id}/pdf?type=invoice`} target="_blank" rel="noreferrer"><Icon name="pdf" />Invoice</a>}
+          {!cancelled && <WhatsAppShare orderId={id} className="sa-action wa-open" />}
           {pending && <Link className="sa-action" href={`/sales/orders/new?edit=${id}`}><Icon name="edit" />Edit</Link>}
           {pending && <button type="button" className="sa-action danger" disabled={cancelling} onClick={cancelOrder}><Icon name="close" />{cancelling ? "Cancelling..." : "Cancel order"}</button>}
         </div>

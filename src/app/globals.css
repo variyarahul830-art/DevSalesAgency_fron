@@ -759,3 +759,22 @@ button.sa-action { border: 0; font: inherit; font-size: 12px; font-weight: 700; 
   .exp-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .exp-total strong { font-size: 26px; }
 }
+
+/* WhatsApp share popup */
+.wa-open { display: inline-flex; align-items: center; gap: 6px; }
+button.wa-open, .button.wa-open { background: #25d366; border-color: #25d366; color: #fff; }
+.wa-open svg { width: 16px; height: 16px; }
+.wa-share { display: grid; gap: 14px; }
+.wa-to { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.wa-avatar { width: 40px; height: 40px; border-radius: 50%; background: #25d366; color: #fff; display: grid; place-items: center; flex: none; }
+.wa-avatar svg { width: 20px; height: 20px; }
+.wa-name { font-weight: 700; }
+.wa-doc { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: grid; gap: 10px; }
+.wa-doc-title { font-weight: 700; }
+.wa-doc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wa-doc-actions button { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 200px; justify-content: center; }
+.wa-doc-actions svg { width: 16px; height: 16px; }
+button.wa-btn { background: #25d366; border-color: #25d366; color: #fff; }
+.wa-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fef9c3; color: #713f12; }
+.wa-note.bad { background: #fee2e2; color: #991b1b; }
+.wa-small { font-size: 13px; margin: 0; }

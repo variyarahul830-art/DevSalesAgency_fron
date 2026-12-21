@@ -8,6 +8,7 @@ import { dateTime, money } from "@/lib/format";
 import { Badge, Stat, State } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import OrderEditor from "@/components/OrderEditor";
+import { WhatsAppShare } from "@/components/WhatsAppShare";
 
 interface OrderData {
   orders_by_pk: {
@@ -124,6 +125,7 @@ export default function OrderDetailPage() {
           <div className="row">
             <a className="button secondary" href={`/backend/orders/${id}/pdf`} target="_blank">Order PDF</a>
             {o.approval_status === "approved" && <a className="button secondary" href={`/backend/orders/${id}/pdf?type=invoice`} target="_blank">Invoice PDF</a>}
+            {o.approval_status !== "cancelled" && <WhatsAppShare orderId={id} className="button wa-open" />}
             <button className="secondary" disabled={busy} onClick={() => resend("order_details")}>Resend order on WhatsApp</button>
             {o.approval_status === "approved" && <button className="secondary" disabled={busy} onClick={() => resend("invoice")}>Resend invoice on WhatsApp</button>}
             {o.approval_status === "pending" && (
