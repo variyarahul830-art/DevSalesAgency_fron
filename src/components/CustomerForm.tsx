@@ -37,6 +37,8 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
   const [mapLink, setMapLink] = useState("");
   const [resolving, setResolving] = useState(false);
   const [linkNote, setLinkNote] = useState<string | null>(null);
+  // Location problems (bad link, GPS refused) show right under the link box, not at the bottom of the form.
+  const [linkError, setLinkError] = useState<string | null>(null);
   const businessNameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const cityRef = useRef<HTMLInputElement>(null);
@@ -56,9 +58,11 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
   };
 
   function useMyLocation() {
+    setLinkError(null);
+    setLinkNote(null);
     navigator.geolocation?.getCurrentPosition(
       (p) => setCoords({ lat: Number(p.coords.latitude.toFixed(7)), lng: Number(p.coords.longitude.toFixed(7)) }),
-      () => setError("Could not get your location. Allow location access and try again."),
+      () => setLinkError("Could not get your location. Allow location access and try again."),
       { enableHighAccuracy: true, timeout: 15000 },
     );
   }
@@ -66,7 +70,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
   async function useMapLink(link = mapLink) {
     if (!link.trim()) return;
     setResolving(true);
-    setError(null);
+    setLinkError(null);
     setLinkNote(null);
     try {
       const res = await api<{ lat: number; lng: number; placeName?: string; address?: { line1?: string; city?: string; state?: string; pincode?: string } }>(
@@ -92,10 +96,16 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
       );
       setMapLink("");
     } catch (err) {
-      setError((err as Error).message);
+      setLinkError((err as Error).message);
     } finally {
       setResolving(false);
     }
+  }
+
+  function clearLink() {
+    setMapLink("");
+    setLinkNote(null);
+    setLinkError(null);
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -123,28 +133,25 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <div className="row">
-        <label className="field">Business name *<input name="businessName" required defaultValue={customer?.business_name} ref={businessNameRef} /></label>
-        <label className="field">Contact name<input name="contactPerson" defaultValue={customer?.contact_person ?? ""} /></label>
-        <label className="field">Phone *<input name="phone" required defaultValue={customer?.phone} /></label>
-        <label className="field">WhatsApp number<input name="whatsappPhone" defaultValue={customer?.whatsapp_phone ?? ""} placeholder="Same as phone if empty" /></label>
-        <label className="field">GST number<input name="gstNumber" defaultValue={customer?.gst_number ?? ""} /></label>
+    <form onSubmit={submit} className="cf">
+      <div className="cf-section">
+        <div className="cf-title">Business</div>
+        <div className="cf-grid">
+          <label className="field">Business name *<input name="businessName" required defaultValue={customer?.business_name} ref={businessNameRef} /></label>
+          <label className="field">Contact name<input name="contactPerson" defaultValue={customer?.contact_person ?? ""} /></label>
+          <label className="field">Phone *<input name="phone" required defaultValue={customer?.phone} inputMode="tel" /></label>
+          <label className="field">WhatsApp number<input name="whatsappPhone" defaultValue={customer?.whatsapp_phone ?? ""} placeholder="Same as phone if empty" inputMode="tel" /></label>
+          <label className="field">GST number<input name="gstNumber" defaultValue={customer?.gst_number ?? ""} /></label>
+        </div>
       </div>
-      <div className="row">
-        <div className="field field-full">
-          <span>Location (tap the map or drag the pin — no coordinates to type)</span>
-          <div style={{ height: 240, borderRadius: 8, overflow: "hidden", border: "1px solid var(--border)" }}>
-            <LocationPicker lat={coords.lat} lng={coords.lng} onChange={(lat, lng) => setCoords({ lat, lng })} />
-          </div>
-          <div className="muted" style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {coords.lat != null && coords.lng != null ? `Pinned at ${coords.lat}, ${coords.lng}` : "No location set yet"}
-            <button type="button" className="secondary" onClick={useMyLocation}>Use my current location</button>
-          </div>
-          <div className="muted" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+
+      <div className="cf-section">
+        <div className="cf-title">Location</div>
+        <div className="cf-link">
+          <div className="cf-link-box">
             <input
               value={mapLink}
-              onChange={(e) => setMapLink(e.target.value)}
+              onChange={(e) => { setMapLink(e.target.value); setLinkError(null); }}
               // Pasting a link fills the location and address straight away.
               onPaste={(e) => {
                 const pasted = e.clipboardData.getData("text");
@@ -155,34 +162,48 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
                 }
               }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void useMapLink(); } }}
-              placeholder="Or paste a Google Maps link"
+              placeholder="Paste Google Maps link"
               inputMode="url"
-              style={{ flex: "1 1 260px" }}
+              aria-invalid={!!linkError}
+              className={linkError ? "bad" : undefined}
             />
-            <button type="button" className="secondary" disabled={resolving || !mapLink.trim()} onClick={() => useMapLink()}>{resolving ? "Finding..." : "Use link"}</button>
-            {linkNote && <span style={{ flexBasis: "100%", color: "var(--ok)", fontWeight: 600 }}>{linkNote}</span>}
-            <span style={{ flexBasis: "100%" }}>In Google Maps: open the shop, tap Share, then Copy link, and paste it here. Fills in the pin, business name and address.</span>
+            {mapLink && <button type="button" className="cf-clear" onClick={clearLink} aria-label="Clear link">×</button>}
           </div>
+          <button type="button" className="secondary" disabled={resolving || !mapLink.trim()} onClick={() => useMapLink()}>{resolving ? "Finding..." : "Use link"}</button>
+        </div>
+        {linkError && <div className="error small cf-msg">{linkError}</div>}
+        {linkNote && !linkError && <div className="cf-ok cf-msg">{linkNote}</div>}
+        <p className="cf-help">In Google Maps: open the shop, tap Share, then Copy link, and paste it here. It fills the pin, business name and address.</p>
+
+        <div className="cf-map">
+          <LocationPicker lat={coords.lat} lng={coords.lng} onChange={(lat, lng) => setCoords({ lat, lng })} />
+        </div>
+        <div className="cf-pin">
+          <span>{coords.lat != null && coords.lng != null ? `Pinned at ${coords.lat}, ${coords.lng}` : "No location set yet. Tap the map or drag the pin."}</span>
+          <button type="button" className="secondary" onClick={useMyLocation}>Use my current location</button>
         </div>
       </div>
-      <div className="row">
-        <label className="field field-wide">Address *<input name="addressLine1" required defaultValue={customer?.address_line1} ref={addressRef} /></label>
-        <label className="field">City<input name="city" defaultValue={customer?.city ?? ""} ref={cityRef} /></label>
-        <label className="field">State<input name="state" defaultValue={customer?.state ?? ""} ref={stateRef} /></label>
-        <label className="field">Pincode<input name="pincode" defaultValue={customer?.pincode ?? ""} className="input-pincode" inputMode="numeric" ref={pincodeRef} /></label>
+
+      <div className="cf-section">
+        <div className="cf-title">Address</div>
+        <div className="cf-grid">
+          <label className="field cf-span">Address *<input name="addressLine1" required defaultValue={customer?.address_line1} ref={addressRef} placeholder="Shop no., road, area, village" /></label>
+          <label className="field">City<input name="city" defaultValue={customer?.city ?? ""} ref={cityRef} /></label>
+          <label className="field">State<input name="state" defaultValue={customer?.state ?? ""} ref={stateRef} /></label>
+          <label className="field">Pincode<input name="pincode" defaultValue={customer?.pincode ?? ""} inputMode="numeric" maxLength={6} ref={pincodeRef} /></label>
+          {salespeople && (
+            <label className="field">Assigned salesperson
+              <select name="salespersonId" defaultValue={customer?.assigned_salesperson_id ?? ""}>
+                <option value="">Not assigned</option>
+                {salespeople.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
       </div>
-      <div className="row">
-        {salespeople && (
-          <label className="field">Assigned salesperson
-            <select name="salespersonId" defaultValue={customer?.assigned_salesperson_id ?? ""}>
-              <option value="">Not assigned</option>
-              {salespeople.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
-        )}
-        <button disabled={busy}>{customer?.id ? "Save changes" : "Add customer"}</button>
-      </div>
+
       {error && <div className="error">{error}</div>}
+      <button disabled={busy} className="cf-submit">{busy ? "Saving..." : customer?.id ? "Save changes" : "Add customer"}</button>
     </form>
   );
 }
