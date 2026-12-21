@@ -36,6 +36,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
   const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: customer?.latitude ?? null, lng: customer?.longitude ?? null });
   const [mapLink, setMapLink] = useState("");
   const [resolving, setResolving] = useState(false);
+  const [linkNote, setLinkNote] = useState<string | null>(null);
   const businessNameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const cityRef = useRef<HTMLInputElement>(null);
@@ -66,16 +67,29 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
     if (!link.trim()) return;
     setResolving(true);
     setError(null);
+    setLinkNote(null);
     try {
       const res = await api<{ lat: number; lng: number; placeName?: string; address?: { line1?: string; city?: string; state?: string; pincode?: string } }>(
         "maps/resolve", { method: "POST", body: JSON.stringify({ url: link.trim() }) },
       );
       setCoords({ lat: res.lat, lng: res.lng });
+      // The business name is only filled if empty; the address fields always follow the pasted link.
       fillIfEmpty(businessNameRef, res.placeName);
-      fillIfEmpty(addressRef, res.address?.line1);
-      fillIfEmpty(cityRef, res.address?.city);
-      fillIfEmpty(stateRef, res.address?.state);
-      fillIfEmpty(pincodeRef, res.address?.pincode);
+      const filled: string[] = [];
+      const missing: string[] = [];
+      for (const [label, ref, value] of [
+        ["address", addressRef, res.address?.line1],
+        ["city", cityRef, res.address?.city],
+        ["state", stateRef, res.address?.state],
+        ["pincode", pincodeRef, res.address?.pincode],
+      ] as const) {
+        if (value && ref.current) { ref.current.value = value; autoFilled.current.set(ref.current, value); filled.push(label); }
+        else missing.push(label);
+      }
+      setLinkNote(
+        `Location pinned${filled.length ? `; filled ${filled.join(", ")}` : ""}.` +
+        (missing.length ? ` Not found on the map: ${missing.join(", ")}, please type ${missing.length > 1 ? "them" : "it"}.` : " Please check the address."),
+      );
       setMapLink("");
     } catch (err) {
       setError((err as Error).message);
@@ -146,6 +160,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
               style={{ flex: "1 1 260px" }}
             />
             <button type="button" className="secondary" disabled={resolving || !mapLink.trim()} onClick={() => useMapLink()}>{resolving ? "Finding..." : "Use link"}</button>
+            {linkNote && <span style={{ flexBasis: "100%", color: "var(--ok)", fontWeight: 600 }}>{linkNote}</span>}
             <span style={{ flexBasis: "100%" }}>In Google Maps: open the shop, tap Share, then Copy link, and paste it here. Fills in the pin, business name and address.</span>
           </div>
         </div>
