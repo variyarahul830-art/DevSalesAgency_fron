@@ -73,7 +73,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
     setLinkError(null);
     setLinkNote(null);
     try {
-      const res = await api<{ lat: number; lng: number; placeName?: string; address?: { line1?: string; city?: string; state?: string; pincode?: string } }>(
+      const res = await api<{ lat: number; lng: number; placeName?: string; approximate?: boolean; address?: { line1?: string; city?: string; state?: string; pincode?: string } }>(
         "maps/resolve", { method: "POST", body: JSON.stringify({ url: link.trim() }) },
       );
       setCoords({ lat: res.lat, lng: res.lng });
@@ -92,6 +92,7 @@ export default function CustomerForm({ customer, salespeople, onDone }: Props) {
       }
       setLinkNote(
         `Location pinned${filled.length ? `; filled ${filled.join(", ")}` : ""}.` +
+        (res.approximate ? " The pin is approximate (near the road/area): drag it onto the shop, or tap \"Use my current location\" when you are there." : "") +
         (missing.length ? ` Not found on the map: ${missing.join(", ")}, please type ${missing.length > 1 ? "them" : "it"}.` : " Please check the address."),
       );
       setMapLink("");
