@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
         ) : (
           <>
             {sentTo ? <>
-              <p role="status">If {sentTo} is registered, check your inbox for a reset code.</p>
+              <p role="status">We sent a reset code to {sentTo}. Check your inbox (and spam folder).</p>
               <label className="field">Reset code<input required autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} /></label>
               <label className="field">New password<input required type="password" minLength={8} maxLength={256} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
             </> : <label className="field">

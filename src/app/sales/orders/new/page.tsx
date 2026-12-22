@@ -69,6 +69,18 @@ function NewOrder() {
   // A salesperson can order at most what is in stock.
   const stockOf = (id: number) => Math.max(0, Number(data?.products.find((p) => p.id === id)?.stock_quantity ?? 0));
   const setQuantity = (id: number, value: number) => setQty((q) => ({ ...q, [id]: Math.max(0, Math.min(stockOf(id), Number.isFinite(value) ? value : 0)) }));
+  // Text being typed in a quantity box. Lets the box be empty (placeholder 0) without dropping the product.
+  const [draft, setDraft] = useState<Record<number, string>>({});
+  const clearDraft = (id: number) => setDraft((d) => { const next = { ...d }; delete next[id]; return next; });
+  const stepQuantity = (id: number, value: number) => { clearDraft(id); setQuantity(id, value); };
+  const typeQuantity = (id: number, raw: string) => {
+    const clean = raw.replace(/[^\d.]/g, "");
+    const n = clean === "" ? 0 : Number(clean);
+    const stock = stockOf(id);
+    const shown = Number.isFinite(n) && n > stock ? String(stock) : clean;
+    setDraft((d) => ({ ...d, [id]: shown }));
+    setQuantity(id, Number.isFinite(n) ? n : 0);
+  };
 
   const customers = (data?.customers ?? []).filter((c) => !customerSearch.trim() || `${c.business_name} ${c.city ?? ""} ${c.phone}`.toLowerCase().includes(customerSearch.trim().toLowerCase()));
   const products = (data?.products ?? []).filter((p) => !productSearch.trim() || `${p.product_name} ${p.sku}`.toLowerCase().includes(productSearch.trim().toLowerCase()));
@@ -147,14 +159,14 @@ function NewOrder() {
                 {atMax && <span className="sa-tag warn">Max {stock} in stock</span>}
               </div>
             </div>
-            {q > 0 ? (
+            {q > 0 || draft[p.id] !== undefined ? (
               <div className="sa-stepper">
-                <button onClick={() => setQuantity(p.id, q - 1)} aria-label="Less"><Icon name="minus" /></button>
-                <input inputMode="decimal" value={q} onChange={(e) => setQuantity(p.id, Number(e.target.value))} aria-label={`Quantity of ${p.product_name}`} />
-                <button onClick={() => setQuantity(p.id, q + 1)} disabled={atMax} aria-label="More"><Icon name="plus" /></button>
+                <button onClick={() => stepQuantity(p.id, q - 1)} aria-label="Less"><Icon name="minus" /></button>
+                <input inputMode="decimal" placeholder="0" value={draft[p.id] ?? String(q)} onChange={(e) => typeQuantity(p.id, e.target.value)} aria-label={`Quantity of ${p.product_name}`} />
+                <button onClick={() => stepQuantity(p.id, q + 1)} disabled={atMax} aria-label="More"><Icon name="plus" /></button>
               </div>
             ) : (
-              <button className="sa-add" disabled={stock <= 0} onClick={() => setQuantity(p.id, Math.min(1, stock))}><Icon name="plus" />Add</button>
+              <button className="sa-add" disabled={stock <= 0} onClick={() => stepQuantity(p.id, Math.min(1, stock))}><Icon name="plus" />Add</button>
             )}
           </div>
         );
